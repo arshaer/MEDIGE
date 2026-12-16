@@ -8,17 +8,20 @@ datasource db {
 }
 
 model Exam {
-  id          String         @id @default(cuid())
-  slug        String         @unique
-  title       String
-  examDate    DateTime?
-  description String?
-  createdAt   DateTime       @default(now())
-  units       StudyUnit[]
-  concepts    Concept[]
-  planItems   PlanItem[]
-  sessions    StudySession[]
-  reviews     Review[]
+  id              String            @id @default(cuid())
+  slug            String            @unique
+  title           String
+  examDate        DateTime?
+  description     String?
+  createdAt       DateTime          @default(now())
+  units           StudyUnit[]
+  concepts        Concept[]
+  planItems       PlanItem[]
+  sessions        StudySession[]
+  reviews         Review[]
+  sourceDocuments SourceDocument[]
+  relations       ConceptRelation[]
+  notes           PersonalNote[]
 }
 
 model StudyUnit {
@@ -35,32 +38,38 @@ model StudyUnit {
 }
 
 model Lesson {
-  id              String     @id @default(cuid())
+  id              String            @id @default(cuid())
   unitId          String
   title           String
-  slug            String     @unique
-  order           Int        @default(0)
-  durationMinutes Int        @default(30)
+  slug            String            @unique
+  order           Int               @default(0)
+  durationMinutes Int               @default(30)
   summary         String
   content         String
-  completed       Boolean    @default(false)
+  completed       Boolean           @default(false)
   lastViewedAt    DateTime?
-  unit            StudyUnit  @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  unit            StudyUnit         @relation(fields: [unitId], references: [id], onDelete: Cascade)
   planItems       PlanItem[]
   reviews         Review[]
+  sourceRefs      SourceReference[]
+  notes           PersonalNote[]
 }
 
 model Concept {
-  id          String     @id @default(cuid())
+  id          String            @id @default(cuid())
   examId      String
   unitId      String?
   title       String
-  slug        String     @unique
+  slug        String            @unique
   description String
-  order       Int        @default(0)
-  mastery     Int        @default(0)
-  exam        Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
-  unit        StudyUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  order       Int               @default(0)
+  mastery     Int               @default(0)
+  exam        Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  unit        StudyUnit?        @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  outgoing    ConceptRelation[] @relation("ConceptRelationFrom")
+  incoming    ConceptRelation[] @relation("ConceptRelationTo")
+  sourceRefs  SourceReference[]
+  notes       PersonalNote[]
 }
 
 model PlanItem {
@@ -79,12 +88,15 @@ model PlanItem {
 }
 
 model StudySession {
-  id        String    @id @default(cuid())
-  examId    String
-  startedAt DateTime
-  endedAt   DateTime?
-  seconds   Int       @default(0)
-  exam      Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
+  id            String    @id @default(cuid())
+  examId        String
+  startedAt     DateTime
+  endedAt       DateTime?
+  seconds       Int       @default(0)
+  status        String    @default("COMPLETED")
+  lastResumedAt DateTime?
+  pausedAt      DateTime?
+  exam          Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
 }
 
 model Review {
@@ -96,4 +108,61 @@ model Review {
   completedAt DateTime?
   exam        Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
   lesson      Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+}
+
+model SourceDocument {
+  id         String            @id @default(cuid())
+  examId     String
+  slug       String            @unique
+  title      String
+  fileName   String?
+  sourceType String            @default("PDF")
+  status     String            @default("PENDING_IMPORT")
+  pageCount  Int?
+  createdAt  DateTime          @default(now())
+  exam       Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  references SourceReference[]
+}
+
+model SourceReference {
+  id         String         @id @default(cuid())
+  documentId String
+  lessonId   String?
+  conceptId  String?
+  pageStart  Int?
+  pageEnd    Int?
+  label      String?
+  document   SourceDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  lesson     Lesson?        @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  concept    Concept?       @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+}
+
+model ConceptRelation {
+  id            String  @id @default(cuid())
+  examId        String
+  fromConceptId String
+  toConceptId   String
+  relationType  String  @default("PREREQUISITE")
+  note          String?
+  exam          Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  fromConcept   Concept @relation("ConceptRelationFrom", fields: [fromConceptId], references: [id], onDelete: Cascade)
+  toConcept     Concept @relation("ConceptRelationTo", fields: [toConceptId], references: [id], onDelete: Cascade)
+
+  @@unique([fromConceptId, toConceptId, relationType])
+}
+
+model PersonalNote {
+  id         String   @id @default(cuid())
+  examId     String
+  lessonId   String?
+  conceptId  String?
+  title      String
+  body       String
+  sourcePage Int?
+  confirmed  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  exam       Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  lesson     Lesson?  @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  concept    Concept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
 }

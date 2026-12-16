@@ -1,13 +1,9 @@
 import { prisma } from "./prisma";
 
-const geneticsUnits = [
-  { slug: "fondamenti", title: "Fondamenti", description: "La grammatica molecolare che serve per leggere tutto il resto.", lessons: [["struttura-del-dna", "Struttura del DNA", 30, "DNA, cromosomi e organizzazione del genoma."], ["replicazione-del-dna", "Replicazione del DNA", 35, "Come la cellula copia il materiale genetico."]] },
-  { slug: "genoma-e-variabilita", title: "Genoma e variabilità", description: "Mutazioni, riparazione e fonti della variabilità genetica.", lessons: [["mutazioni-e-riparazione", "Mutazioni e riparazione del DNA", 35, "Dal danno alla variante stabile e ai principali sistemi di riparazione."], ["ricombinazione-genetica", "Ricombinazione genetica", 30, "Crossing-over, ricombinazione e nuove combinazioni alleliche."]] },
-  { slug: "trasmissione", title: "Trasmissione", description: "Le regole con cui i caratteri passano tra generazioni.", lessons: [["ereditarieta-mendeliana", "Ereditarietà mendeliana", 40, "Segregazione, assortimento indipendente e interpretazione degli alberi genealogici."]] }
-] as const;
-
-const concepts = [
-  ["dna", "DNA", "La molecola che conserva l'informazione genetica.", "fondamenti"], ["cromosomi", "Cromosomi", "Il livello di organizzazione del DNA nel genoma.", "fondamenti"], ["replicazione", "Replicazione", "La copia semiconservativa del DNA prima della divisione cellulare.", "fondamenti"], ["mutazioni", "Mutazioni", "Variazioni stabili della sequenza che possono modificare la funzione.", "genoma-e-variabilita"], ["riparazione", "Riparazione del DNA", "Sistemi che riconoscono e correggono il danno genetico.", "genoma-e-variabilita"], ["ricombinazione", "Ricombinazione", "Scambio di materiale genetico che crea nuove combinazioni.", "genoma-e-variabilita"], ["ereditarieta", "Ereditarietà mendeliana", "Le regole di trasmissione dei caratteri tra generazioni.", "trasmissione"]
+const units = [
+  { slug: "unita-01", title: "Unità 1 — da importare", description: "Struttura da ricevere da ChatGPT e dal PDF originale.", count: 2 },
+  { slug: "unita-02", title: "Unità 2 — da importare", description: "Struttura pronta per lezioni e concetti collegati.", count: 2 },
+  { slug: "unita-03", title: "Unità 3 — da importare", description: "Struttura pronta per il piano di studio.", count: 1 },
 ] as const;
 
 function dateOnly(offset: number) {
@@ -18,21 +14,54 @@ function dateOnly(offset: number) {
 }
 
 export async function ensureGeneticsSeed() {
-  const exam = await prisma.exam.upsert({ where: { slug: "genetics" }, update: {}, create: { slug: "genetics", title: "Genetics", examDate: new Date("2026-06-18T00:00:00.000Z"), description: "Percorso personale per preparare l'esame di Genetica." } });
-  for (const [unitIndex, unitData] of geneticsUnits.entries()) {
-    const unit = await prisma.studyUnit.upsert({ where: { slug: unitData.slug }, update: { title: unitData.title, description: unitData.description, order: unitIndex }, create: { examId: exam.id, slug: unitData.slug, title: unitData.title, description: unitData.description, order: unitIndex } });
-    for (const [lessonIndex, [slug, title, durationMinutes, summary]] of unitData.lessons.entries()) {
-      await prisma.lesson.upsert({ where: { slug }, update: { title, durationMinutes, summary, order: lessonIndex, unitId: unit.id }, create: { unitId: unit.id, slug, title, durationMinutes, summary, order: lessonIndex, content: summary + " Studia questo argomento collegandolo ai concetti vicini nella roadmap." } });
+  const exam = await prisma.exam.upsert({
+    where: { slug: "genetics" },
+    update: { title: "Genetics", description: "Esame pronto a ricevere struttura, lezioni e riferimenti dal PDF originale." },
+    create: { slug: "genetics", title: "Genetics", examDate: new Date("2026-06-18T00:00:00.000Z"), description: "Esame pronto a ricevere struttura, lezioni e riferimenti dal PDF originale." },
+  });
+
+  for (const [unitIndex, unitData] of units.entries()) {
+    const unit = await prisma.studyUnit.upsert({
+      where: { slug: unitData.slug },
+      update: { title: unitData.title, description: unitData.description, order: unitIndex, examId: exam.id },
+      create: { examId: exam.id, slug: unitData.slug, title: unitData.title, description: unitData.description, order: unitIndex },
+    });
+    for (let lessonIndex = 0; lessonIndex < unitData.count; lessonIndex += 1) {
+      const slug = `${unitData.slug}-lezione-${lessonIndex + 1}`;
+      const title = `Lezione ${lessonIndex + 1} — contenuto da importare`;
+      const placeholder = "Contenuto non ancora importato. Verrà collegato al PDF e ai materiali preparati da ChatGPT.";
+      await prisma.lesson.upsert({
+        where: { slug },
+        update: { title, durationMinutes: 30, summary: placeholder, content: placeholder, order: lessonIndex, unitId: unit.id },
+        create: { unitId: unit.id, slug, title, durationMinutes: 30, summary: placeholder, content: placeholder, order: lessonIndex },
+      });
     }
   }
-  const units = await prisma.studyUnit.findMany({ where: { examId: exam.id } });
-  for (const [index, [slug, title, description, unitSlug]] of concepts.entries()) {
-    const unit = units.find((item) => item.slug === unitSlug);
-    await prisma.concept.upsert({ where: { slug }, update: { title, description, order: index, unitId: unit?.id }, create: { examId: exam.id, unitId: unit?.id, slug, title, description, order: index } });
+
+  const savedUnits = await prisma.studyUnit.findMany({ where: { examId: exam.id }, orderBy: { order: "asc" } });
+  for (let index = 0; index < 7; index += 1) {
+    const unit = savedUnits[index % savedUnits.length];
+    const slug = `concept-${String(index + 1).padStart(2, "0")}`;
+    await prisma.concept.upsert({
+      where: { slug },
+      update: { title: `Concetto ${index + 1} — da importare`, description: "Definizione e collegamenti da ricevere con la struttura del corso.", order: index, unitId: unit.id, examId: exam.id },
+      create: { examId: exam.id, unitId: unit.id, slug, title: `Concetto ${index + 1} — da importare`, description: "Definizione e collegamenti da ricevere con la struttura del corso.", order: index },
+    });
   }
+
+  await prisma.sourceDocument.upsert({
+    where: { slug: "genetics-pdf" },
+    update: { title: "PDF Genetica — da importare", status: "PENDING_IMPORT", examId: exam.id },
+    create: { examId: exam.id, slug: "genetics-pdf", title: "PDF Genetica — da importare", sourceType: "PDF", status: "PENDING_IMPORT" },
+  });
+
   const lessons = await prisma.lesson.findMany({ where: { unit: { examId: exam.id } }, orderBy: [{ unit: { order: "asc" } }, { order: "asc" }] });
   for (const [index, lesson] of lessons.entries()) {
-    await prisma.planItem.upsert({ where: { id: `${exam.id}-${lesson.id}` }, update: { title: lesson.title, estimatedMinutes: lesson.durationMinutes, lessonId: lesson.id, unitId: lesson.unitId }, create: { id: `${exam.id}-${lesson.id}`, examId: exam.id, lessonId: lesson.id, unitId: lesson.unitId, date: dateOnly(index), title: lesson.title, estimatedMinutes: lesson.durationMinutes, order: index } });
+    await prisma.planItem.upsert({
+      where: { id: `${exam.id}-${lesson.id}` },
+      update: { title: lesson.title, estimatedMinutes: lesson.durationMinutes, lessonId: lesson.id, unitId: lesson.unitId },
+      create: { id: `${exam.id}-${lesson.id}`, examId: exam.id, lessonId: lesson.id, unitId: lesson.unitId, date: dateOnly(index), title: lesson.title, estimatedMinutes: lesson.durationMinutes, order: index },
+    });
   }
   return exam.id;
 }
