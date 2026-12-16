@@ -1,0 +1,8 @@
+ALTER TABLE "SourceDocument" ADD COLUMN IF NOT EXISTS "localPath" TEXT;
+ALTER TABLE "SourceDocument" ADD COLUMN IF NOT EXISTS "fileSize" INTEGER;
+ALTER TABLE "SourceDocument" ADD COLUMN IF NOT EXISTS "fileModifiedAt" TIMESTAMP(3);
+ALTER TABLE "SourceDocument" ADD COLUMN IF NOT EXISTS "sha256" TEXT;
+ALTER TABLE "SourceDocument" ADD COLUMN IF NOT EXISTS "syncStatus" TEXT NOT NULL DEFAULT 'DETECTED';
+ALTER TABLE "SourceDocument" ADD COLUMN IF NOT EXISTS "storageKey" TEXT;
+ALTER TABLE "SourceDocument" ADD COLUMN IF NOT EXISTS "storageProvider" TEXT;
+CREATE INDEX IF NOT EXISTS "SourceDocument_examId_sha256_idx" ON "SourceDocument"("examId", "sha256");

@@ -51,7 +51,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const examId = await ensureGeneticsSeed();
-    const body = await request.json() as { type?: string; lessonId?: string; reviewId?: string; planItemId?: string; sessionId?: string; rating?: number; title?: string; noteBody?: string; sourcePage?: number; conceptId?: string };
+  const body = await request.json() as { type?: string; lessonId?: string; reviewId?: string; planItemId?: string; sessionId?: string; rating?: number; title?: string; noteBody?: string; sourcePage?: number; conceptId?: string; slug?: string; fileName?: string; localPath?: string; fileSize?: number; fileModifiedAt?: string; sha256?: string };
     const now = new Date();
     if (body.type === "lesson.complete" && body.lessonId) {
       await prisma.lesson.update({ where: { id: body.lessonId }, data: { completed: true, lastViewedAt: now } });
@@ -63,6 +63,12 @@ export async function POST(request: Request) {
       await prisma.review.update({ where: { id: body.reviewId }, data: { rating: Math.max(1, Math.min(5, Math.round(body.rating ?? 4))), completedAt: now } });
     } else if (body.type === "note.create" && body.title?.trim() && body.noteBody?.trim()) {
       await prisma.personalNote.create({ data: { examId, lessonId: body.lessonId, conceptId: body.conceptId, title: body.title.trim(), body: body.noteBody.trim(), sourcePage: body.sourcePage ? Math.max(1, Math.round(body.sourcePage)) : undefined } });
+    } else if (body.type === "document.register" && body.slug && body.fileName && body.sha256) {
+      await prisma.sourceDocument.upsert({
+        where: { slug: body.slug },
+        update: { title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, syncStatus: "DETECTED", status: "DETECTED", examId },
+        create: { examId, slug: body.slug, title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, syncStatus: "DETECTED", status: "DETECTED", sourceType: "PDF" },
+      });
     } else if (body.type === "session.start") {
       const current = await prisma.studySession.findFirst({ where: { examId, status: { in: ["ACTIVE", "PAUSED"] } }, orderBy: { startedAt: "desc" } });
       if (!current) await prisma.studySession.create({ data: { examId, startedAt: now, lastResumedAt: now, status: "ACTIVE" } });

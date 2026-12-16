@@ -62,7 +62,7 @@ export async function ensureGeneticsSeed() {
 
   await prisma.sourceDocument.upsert({
     where: { slug: "genetics-pdf" },
-    update: { title: "PDF Genetica — da importare", status: "PENDING_IMPORT", examId: exam.id },
+    update: { title: "PDF Genetica — da importare", examId: exam.id },
     create: { examId: exam.id, slug: "genetics-pdf", title: "PDF Genetica — da importare", sourceType: "PDF", status: "PENDING_IMPORT" },
   });
 

@@ -120,9 +120,18 @@ model SourceDocument {
   sourceType String            @default("PDF")
   status     String            @default("PENDING_IMPORT")
   pageCount  Int?
+  localPath  String?
+  fileSize   Int?
+  fileModifiedAt DateTime?
+  sha256     String?
+  syncStatus String            @default("DETECTED")
+  storageKey String?
+  storageProvider String?
   createdAt  DateTime          @default(now())
   exam       Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
   references SourceReference[]
+
+  @@index([examId, sha256])
 }
 
 model SourceReference {
