@@ -29,6 +29,7 @@ export async function ensureGeneticsSeed() {
   }
   if (legacyUnits.length) await prisma.studyUnit.deleteMany({ where: { id: { in: legacyUnits.map((unit) => unit.id) } } });
   await prisma.concept.deleteMany({ where: { examId: exam.id, slug: { in: ["dna", "cromosomi", "replicazione", "mutazioni", "riparazione", "ricombinazione", "ereditarieta"] } } });
+  await prisma.planItem.deleteMany({ where: { examId: exam.id, lessonId: null } });
 
   for (const [unitIndex, unitData] of units.entries()) {
     const unit = await prisma.studyUnit.upsert({
