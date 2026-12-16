@@ -20,6 +20,16 @@ export async function ensureGeneticsSeed() {
     create: { slug: "genetics", title: "Genetics", examDate: new Date("2026-06-18T00:00:00.000Z"), description: "Esame pronto a ricevere struttura, lezioni e riferimenti dal PDF originale." },
   });
 
+  const legacyUnits = await prisma.studyUnit.findMany({ where: { examId: exam.id, slug: { in: ["fondamenti", "genoma-e-variabilita", "trasmissione"] } } });
+  const legacyLessons = await prisma.lesson.findMany({ where: { unitId: { in: legacyUnits.map((unit) => unit.id) } } });
+  if (legacyLessons.length) {
+    await prisma.planItem.deleteMany({ where: { lessonId: { in: legacyLessons.map((lesson) => lesson.id) } } });
+    await prisma.review.deleteMany({ where: { lessonId: { in: legacyLessons.map((lesson) => lesson.id) } } });
+    await prisma.lesson.deleteMany({ where: { id: { in: legacyLessons.map((lesson) => lesson.id) } } });
+  }
+  if (legacyUnits.length) await prisma.studyUnit.deleteMany({ where: { id: { in: legacyUnits.map((unit) => unit.id) } } });
+  await prisma.concept.deleteMany({ where: { examId: exam.id, slug: { in: ["dna", "cromosomi", "replicazione", "mutazioni", "riparazione", "ricombinazione", "ereditarieta"] } } });
+
   for (const [unitIndex, unitData] of units.entries()) {
     const unit = await prisma.studyUnit.upsert({
       where: { slug: unitData.slug },
