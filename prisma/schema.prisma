@@ -7,43 +7,93 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Course {
-  id          String   @id @default(cuid())
+model Exam {
+  id          String         @id @default(cuid())
+  slug        String         @unique
   title       String
   examDate    DateTime?
   description String?
-  createdAt   DateTime @default(now())
-  topics      Topic[]
+  createdAt   DateTime       @default(now())
+  units       StudyUnit[]
+  concepts    Concept[]
+  planItems   PlanItem[]
   sessions    StudySession[]
+  reviews     Review[]
 }
 
-model Topic {
-  id          String   @id @default(cuid())
-  courseId    String
+model StudyUnit {
+  id          String     @id @default(cuid())
+  examId      String
   title       String
-  status      String   @default("TODO")
-  progress    Int      @default(0)
-  order       Int      @default(0)
-  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  notes       Note[]
+  slug        String     @unique
+  order       Int        @default(0)
+  description String?
+  exam        Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+  concepts    Concept[]
+  planItems   PlanItem[]
+}
+
+model Lesson {
+  id              String     @id @default(cuid())
+  unitId          String
+  title           String
+  slug            String     @unique
+  order           Int        @default(0)
+  durationMinutes Int        @default(30)
+  summary         String
+  content         String
+  completed       Boolean    @default(false)
+  lastViewedAt    DateTime?
+  unit            StudyUnit  @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  planItems       PlanItem[]
+  reviews         Review[]
+}
+
+model Concept {
+  id          String     @id @default(cuid())
+  examId      String
+  unitId      String?
+  title       String
+  slug        String     @unique
+  description String
+  order       Int        @default(0)
+  mastery     Int        @default(0)
+  exam        Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  unit        StudyUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+}
+
+model PlanItem {
+  id               String     @id @default(cuid())
+  examId           String
+  lessonId         String?
+  unitId           String?
+  date             DateTime   @db.Date
+  title            String
+  estimatedMinutes Int        @default(30)
+  status           String     @default("TODO")
+  order            Int        @default(0)
+  exam             Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  lesson           Lesson?    @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  unit             StudyUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
 }
 
 model StudySession {
-  id        String   @id @default(cuid())
-  courseId  String
+  id        String    @id @default(cuid())
+  examId    String
   startedAt DateTime
   endedAt   DateTime?
-  seconds   Int      @default(0)
-  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  seconds   Int       @default(0)
+  exam      Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
 }
 
-model Note {
-  id        String   @id @default(cuid())
-  topicId   String?
-  title     String
-  body      String
-  source    String?
-  confirmed Boolean  @default(false)
-  createdAt DateTime @default(now())
-  topic     Topic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+model Review {
+  id          String    @id @default(cuid())
+  examId      String
+  lessonId    String?
+  dueDate     DateTime  @db.Date
+  rating      Int?
+  completedAt DateTime?
+  exam        Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
+  lesson      Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
 }
