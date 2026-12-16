@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  title       String
+  examDate    DateTime?
+  description String?
+  createdAt   DateTime @default(now())
+  topics      Topic[]
+  sessions    StudySession[]
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  courseId    String
+  title       String
+  status      String   @default("TODO")
+  progress    Int      @default(0)
+  order       Int      @default(0)
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  notes       Note[]
+}
+
+model StudySession {
+  id        String   @id @default(cuid())
+  courseId  String
+  startedAt DateTime
+  endedAt   DateTime?
+  seconds   Int      @default(0)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  topicId   String?
+  title     String
+  body      String
+  source    String?
+  confirmed Boolean  @default(false)
+  createdAt DateTime @default(now())
+  topic     Topic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+}
