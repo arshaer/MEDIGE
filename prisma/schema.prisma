@@ -116,6 +116,7 @@ model SourceDocument {
   slug       String            @unique
   title      String
   fileName   String?
+  fileUrl    String?
   sourceType String            @default("PDF")
   status     String            @default("PENDING_IMPORT")
   pageCount  Int?

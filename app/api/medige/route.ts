@@ -33,6 +33,7 @@ async function responseFor(examId: string) {
     documents: exam.sourceDocuments,
     relations: exam.relations,
     notes: exam.notes,
+    sessions: exam.sessions.map((session) => ({ ...session, startedAt: session.startedAt.toISOString(), endedAt: iso(session.endedAt), pausedAt: iso(session.pausedAt), lastResumedAt: iso(session.lastResumedAt) })),
     activeSession: active ? { id: active.id, status: active.status, seconds: active.seconds, elapsedSeconds: activeSeconds, startedAt: active.startedAt.toISOString(), pausedAt: iso(active.pausedAt), lastResumedAt: iso(active.lastResumedAt) } : null,
     progress: { completedLessons, totalLessons: lessons.length, percent: lessons.length ? Math.round((completedLessons / lessons.length) * 100) : 0, totalSeconds: exam.sessions.reduce((sum, session) => sum + session.seconds, 0) + activeSeconds, sessions: exam.sessions.length },
   });
