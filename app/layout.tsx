@@ -9,3 +9,5 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="it"><body>{children}</body></html>;
 }
+
+import "./studio.css";

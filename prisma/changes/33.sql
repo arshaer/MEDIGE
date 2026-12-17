@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS "StudyEntry" ("examId" text NOT NULL REFERENCES "Exam"(id) ON DELETE CASCADE, kind text NOT NULL, key text NOT NULL, payload jsonb NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY ("examId",kind,key));

@@ -13,8 +13,10 @@ export async function GET(req:NextRequest, context:{params:Promise<{id:string}>}
   if(!doc?.storageKey || !["vercel-blob-private","vercel-blob-private-v2"].includes(doc.storageProvider??"")) return missing();
   if(doc.storageProvider==="vercel-blob-private-v2" && doc.storageKey!=="exams/"+examId+"/"+doc.sha256+".pdf") return missing();
   try {
-    const blob=await get(doc.storageKey,{access:"private"});
+    const range=req.headers.get("range");
+    const blob=await get(doc.storageKey,{access:"private",headers:range&&/^bytes=\d+-\d*$/.test(range)?{Range:range}:undefined});
     if(!blob?.stream) return missing();
-    return new NextResponse(blob.stream,{headers:{"Content-Type":"application/pdf","Cache-Control":"private, no-store","Content-Disposition":"inline; filename*=UTF-8''"+encodeURIComponent(doc.fileName||"document.pdf"),"X-Content-Type-Options":"nosniff","Content-Security-Policy":"frame-ancestors 'self'"}});
+    const partial=blob.headers.get("content-range");
+    return new NextResponse(blob.stream,{status:partial?206:200,headers:{"Accept-Ranges":"bytes",...(partial?{"Content-Range":partial}:{}),"Content-Type":"application/pdf","Cache-Control":"private, no-store","Content-Disposition":"inline; filename*=UTF-8''"+encodeURIComponent(doc.fileName||"document.pdf"),"X-Content-Type-Options":"nosniff","Content-Security-Policy":"frame-ancestors 'self'"}});
   } catch {return new NextResponse(null,{status:502});}
 }

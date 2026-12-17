@@ -1,3 +1,5 @@
+import {catalog,entries,study} from "@/lib/study";
+import {randomUUID} from "node:crypto";
 import {authorized,canWrite,denied} from "@/lib/access";
 import {NextRequest} from "next/server";
 import { NextResponse } from "next/server";
@@ -15,8 +17,8 @@ async function responseFor(examId: string) {
       units: { orderBy: { order: "asc" }, include: { lessons: { orderBy: { order: "asc" } } } },
       concepts: { orderBy: { order: "asc" } },
       planItems: { orderBy: [{ date: "asc" }, { order: "asc" }] },
-      sessions: { orderBy: { startedAt: "desc" }, take: 100 },
-      reviews: { where: { completedAt: null }, orderBy: { dueDate: "asc" } },
+      sessions: { orderBy: { startedAt: "desc" } },
+      reviews: { orderBy: { dueDate: "asc" } },
       sourceDocuments: { include: { references: true } },
       relations: { include: { fromConcept: true, toConcept: true } },
       notes: { orderBy: { updatedAt: "desc" } },
@@ -27,12 +29,13 @@ async function responseFor(examId: string) {
   const completedLessons = lessons.filter((lesson) => lesson.completed).length;
   const activeSeconds = active ? active.seconds + (active.status === "ACTIVE" && active.lastResumedAt ? Math.max(0, Math.floor((Date.now() - active.lastResumedAt.getTime()) / 1000)) : 0) : 0;
   return NextResponse.json({
+    entries:await entries(examId),
     exam: { id: exam.id, title: exam.title, examDate: iso(exam.examDate), description: exam.description },
     units: exam.units,
     concepts: exam.concepts,
     plan: exam.planItems.map((item) => ({ ...item, date: item.date.toISOString() })),
     reviews: exam.reviews.map((review) => ({ ...review, dueDate: review.dueDate.toISOString() })),
-    documents: exam.sourceDocuments,
+    documents: exam.sourceDocuments.map(d=>({...d,localPath:undefined,storageKey:d.storageKey?"private":null})),
     relations: exam.relations,
     notes: exam.notes,
     sessions: exam.sessions.map((session) => ({ ...session, startedAt: session.startedAt.toISOString(), endedAt: iso(session.endedAt), pausedAt: iso(session.pausedAt), lastResumedAt: iso(session.lastResumedAt) })),
@@ -41,15 +44,11 @@ async function responseFor(examId: string) {
   });
 }
 
-function accumulatedSeconds(session: { seconds: number; status: string; lastResumedAt: Date | null }) {
-  return session.seconds + (session.status === "ACTIVE" && session.lastResumedAt ? Math.max(0, Math.floor((Date.now() - session.lastResumedAt.getTime()) / 1000)) : 0);
-}
-
 export async function GET(req:NextRequest) {
   if(!authorized(req)) return denied();
   try {
     const id=req.nextUrl.searchParams.get("examId");
-    if(!id) return NextResponse.json({exams:await prisma.exam.findMany({select:{id:true,title:true},orderBy:{title:"asc"}})});
+    if(!id) return NextResponse.json({exams:await catalog()});
     return await responseFor(id);
   }
   catch (error) { console.error("MEDIGE API GET failed", error); return NextResponse.json({ error: "Database non configurato o non raggiungibile." }, { status: 503 }); }
@@ -59,8 +58,11 @@ export async function POST(request: NextRequest) {
   if(!canWrite(request)) return denied();
   try {
     const examId=request.nextUrl.searchParams.get("examId");
-    if(!examId || !request.headers.get("content-type")?.startsWith("application/json")) return denied();
-  const body = await request.json() as { type?: string; lessonId?: string; reviewId?: string; planItemId?: string; sessionId?: string; rating?: number; title?: string; noteBody?: string; sourcePage?: number; conceptId?: string; slug?: string; fileName?: string; localPath?: string; fileSize?: number; fileModifiedAt?: string; sha256?: string; storageKey?: string; storageProvider?: string };
+    if(!request.headers.get("content-type")?.startsWith("application/json"))return denied();
+    const body=await request.json();
+    if(typeof body?.type!=="string")return denied();
+    if(body.type==="exam.create"&&body.title?.trim())return NextResponse.json(await prisma.exam.create({data:{title:body.title.trim(),slug:randomUUID()}}));
+    if(!examId)return denied();
     if(body.lessonId!=null && (typeof body.lessonId!=="string" || !await prisma.lesson.findFirst({where:{id:body.lessonId,unit:{examId}}}))) return denied();
     if(body.conceptId!=null && (typeof body.conceptId!=="string" || !await prisma.concept.findFirst({where:{id:body.conceptId,examId}}))) return denied();
     const now = new Date();
@@ -74,20 +76,7 @@ export async function POST(request: NextRequest) {
       await prisma.review.update({ where: { id: body.reviewId, examId }, data: { rating: Math.max(1, Math.min(5, Math.round(body.rating ?? 4))), completedAt: now } });
     } else if (body.type === "note.create" && body.title?.trim() && body.noteBody?.trim()) {
       await prisma.personalNote.create({ data: { examId, lessonId: body.lessonId, conceptId: body.conceptId, title: body.title.trim(), body: body.noteBody.trim(), sourcePage: body.sourcePage ? Math.max(1, Math.round(body.sourcePage)) : undefined } });
-    } else if (body.type === "session.start") {
-      const current = await prisma.studySession.findFirst({ where: { examId, status: { in: ["ACTIVE", "PAUSED"] } }, orderBy: { startedAt: "desc" } });
-      if (!current) await prisma.studySession.create({ data: { examId, startedAt: now, lastResumedAt: now, status: "ACTIVE" } });
-    } else if (body.type === "session.pause" && body.sessionId) {
-      const session = await prisma.studySession.findUniqueOrThrow({ where: { id: body.sessionId, examId } });
-      await prisma.studySession.update({ where: { id: session.id, examId }, data: { seconds: accumulatedSeconds(session), status: "PAUSED", pausedAt: now, lastResumedAt: null } });
-    } else if (body.type === "session.resume" && body.sessionId) {
-      await prisma.studySession.update({ where: { id: body.sessionId, examId }, data: { status: "ACTIVE", lastResumedAt: now, pausedAt: null } });
-    } else if (body.type === "session.complete" && body.sessionId) {
-      const session = await prisma.studySession.findUniqueOrThrow({ where: { id: body.sessionId, examId } });
-      await prisma.studySession.update({ where: { id: session.id, examId }, data: { seconds: accumulatedSeconds(session), status: "COMPLETED", endedAt: now, lastResumedAt: null, pausedAt: null } });
-    } else if (body.type === "session.create") {
-      await prisma.studySession.create({ data: { examId, startedAt: now, endedAt: now, seconds: 0, status: "COMPLETED" } });
-    } else return NextResponse.json({ error: "Azione non riconosciuta." }, { status: 400 });
+    } else if(!await study(examId,body)) return NextResponse.json({ error: "Azione non riconosciuta." }, { status: 400 });
     return responseFor(examId);
   } catch (error) { console.error("MEDIGE API POST failed", error); return NextResponse.json({ error: "Operazione non completata." }, { status: 500 }); }
 }
