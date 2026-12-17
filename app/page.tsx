@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { upload } from "@vercel/blob/client";
 import { BookOpen, CalendarDays, Check, ChevronRight, Clock3, FileText, Fullscreen, FolderOpen, Home, LayoutGrid, Map, Menu, Pause, Play, RefreshCw, RotateCcw, Search, Settings2, Sun, Target, TimerReset, TrendingUp, UploadCloud, X, ZoomIn, ZoomOut } from "lucide-react";
 
 type View = "Home" | "Exam Dashboard" | "Today" | "Study Reader" | "Roadmap" | "Plan" | "Progress" | "Documents" | "Settings";
@@ -16,7 +17,7 @@ type ApiData = {
   concepts: Concept[];
   plan: PlanItem[];
   reviews: { id: string; lessonId: string | null; dueDate: string }[];
-  documents: { id: string; title: string; status: string; syncStatus?: string; fileName: string | null; fileUrl?: string | null; localPath?: string | null; fileSize?: number | null; fileModifiedAt?: string | null; sha256?: string | null; storageProvider?: string | null; references: { lessonId: string | null; conceptId: string | null; pageStart: number | null; pageEnd: number | null; label: string | null }[] }[];
+  documents: { id: string; title: string; status: string; syncStatus?: string; fileName: string | null; fileUrl?: string | null; localPath?: string | null; fileSize?: number | null; fileModifiedAt?: string | null; sha256?: string | null; storageKey?: string | null; storageProvider?: string | null; references: { lessonId: string | null; conceptId: string | null; pageStart: number | null; pageEnd: number | null; label: string | null }[] }[];
   relations: { id: string; relationType: string; fromConcept: Concept; toConcept: Concept }[];
   notes: Note[];
   sessions: Session[];
@@ -30,6 +31,16 @@ const nav: { label: View; icon: typeof Home }[] = [
 const formatSeconds = (seconds: number) => `${Math.floor(seconds / 3600) ? `${Math.floor(seconds / 3600)}h ` : ""}${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}m`;
 const formatDate = (value: string) => new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "short" }).format(new Date(value));
 
+const folderBridgeDb = () => new Promise<IDBDatabase>((resolve, reject) => {
+  const request = indexedDB.open("medige-local-bridge", 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("settings");
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+async function storeFolderHandle(handle: FileSystemDirectoryHandle) { const db = await folderBridgeDb(); await new Promise<void>((resolve, reject) => { const tx = db.transaction("settings", "readwrite"); tx.objectStore("settings").put(handle, "root"); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); }); }
+async function readFolderHandle() { const db = await folderBridgeDb(); return new Promise<FileSystemDirectoryHandle | null>((resolve, reject) => { const tx = db.transaction("settings", "readonly"); const request = tx.objectStore("settings").get("root"); request.onsuccess = () => resolve((request.result as FileSystemDirectoryHandle | undefined) || null); request.onerror = () => reject(request.error); }); }
+async function removeFolderHandle() { const db = await folderBridgeDb(); await new Promise<void>((resolve, reject) => { const tx = db.transaction("settings", "readwrite"); tx.objectStore("settings").delete("root"); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); }); }
+
 export default function Page() {
   const [active, setActive] = useState<View>("Home");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -40,7 +51,8 @@ export default function Page() {
   const [elapsed, setElapsed] = useState(0);
   const [folderName, setFolderName] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
-  useEffect(() => { setFolderName(window.localStorage.getItem("medige-folder-name") || ""); }, []);
+  const [folderHandle, setFolderHandle] = useState<FileSystemDirectoryHandle | null>(null);
+  useEffect(() => { void (async () => { try { const handle = await readFolderHandle(); const permission = handle ? await (handle as FileSystemDirectoryHandle & { queryPermission?: (options: { mode: "read" }) => Promise<string> }).queryPermission?.({ mode: "read" }) : "denied"; if (handle && permission === "granted") { setFolderHandle(handle); setFolderName(handle.name); } } catch { setSyncMessage("Il collegamento locale deve essere autorizzato di nuovo."); } })(); }, []);
 
   const load = async () => {
     try {
@@ -81,19 +93,26 @@ export default function Page() {
     };
     await walk(directory);
     for (const file of files) {
+      if (file.size > 200 * 1024 * 1024) { setSyncMessage(`${file.name}: supera il limite di 200 MB`); continue; }
       const buffer = await file.arrayBuffer();
       const digest = await crypto.subtle.digest("SHA-256", buffer);
       const hash = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-      await action({ type: "document.register", slug: `local-${hash}`, fileName: file.name, localPath: file.webkitRelativePath || file.name, fileSize: file.size, fileModifiedAt: new Date(file.lastModified).toISOString(), sha256: hash });
+      if (data.documents.some((document) => document.sha256 === hash && document.storageKey)) continue;
+      let blob: { pathname: string } | null = null;
+      for (let attempt = 1; attempt <= 3 && !blob; attempt += 1) {
+        try { setSyncMessage(`${file.name}: upload ${attempt}/3`); blob = await upload(`medige/${hash}/${file.name}`, file, { access: "private", handleUploadUrl: "/api/documents/upload", multipart: file.size > 5 * 1024 * 1024, onUploadProgress: ({ percentage }) => setSyncMessage(`${file.name}: ${Math.round(percentage)}%`) }); } catch { if (attempt === 3) setSyncMessage(`${file.name}: upload non riuscito`); }
+      }
+      await action({ type: "document.register", slug: `local-${hash}`, fileName: file.name, localPath: file.webkitRelativePath || file.name, fileSize: file.size, fileModifiedAt: new Date(file.lastModified).toISOString(), sha256: hash, storageKey: blob?.pathname, storageProvider: blob ? "vercel-blob-private" : undefined });
     }
     setSyncMessage(`${files.length} PDF rilevati · duplicati ignorati tramite SHA-256`);
   };
   const connectFolder = async () => {
     const picker = (window as unknown as { showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
     if (!picker) { setSyncMessage("Selezione cartella non supportata da questo browser. Usa Chrome/Edge su macOS."); return; }
-    try { const directory = await picker(); window.localStorage.setItem("medige-folder-name", directory.name); setFolderName(directory.name); await syncDocuments(directory); } catch { setSyncMessage("Selezione annullata o autorizzazione revocata."); }
+    try { const directory = await picker(); await storeFolderHandle(directory); setFolderHandle(directory); setFolderName(directory.name); await syncDocuments(directory); } catch { setSyncMessage("Selezione annullata o autorizzazione revocata."); }
   };
-  const disconnectFolder = () => { window.localStorage.removeItem("medige-folder-name"); setFolderName(""); setSyncMessage("Accesso alla cartella revocato."); };
+  const disconnectFolder = () => { void removeFolderHandle(); setFolderHandle(null); setFolderName(""); setSyncMessage("Accesso alla cartella revocato."); };
+  useEffect(() => { if (!folderHandle || !data) return; const interval = window.setInterval(() => void syncDocuments(folderHandle), 60000); return () => window.clearInterval(interval); }, [folderHandle, data]);
 
   return <main className={`app-shell ${dark ? "theme-dark" : ""}`}>
     <aside className={`sidebar ${menuOpen ? "open" : ""}`}><div className="brand"><div className="brand-mark">M</div><div><div className="brand-name">MEDIGE</div><div className="brand-sub">studio personale</div></div><button className="close-menu" onClick={() => setMenuOpen(false)}><X size={18}/></button></div><div className="course-switch"><div className="course-dot"/><div><strong>{data.exam.title}</strong><span>Esame · percorso personale</span></div><ChevronRight size={16}/></div><nav className="nav"><div className="nav-label">SPAZIO DI STUDIO</div>{nav.map(({ label, icon: Icon }) => <button key={label} className={active === label ? "active" : ""} onClick={() => select(label)}><Icon size={18}/><span>{label}</span></button>)}</nav><div className="sidebar-bottom"><button onClick={() => select("Settings")}><Settings2 size={17}/>Impostazioni</button><div className="profile"><div className="avatar">AR</div><div><strong>Arshad</strong><span>Profilo studente</span></div><ChevronRight size={15}/></div></div></aside>
@@ -130,9 +149,10 @@ function ReaderView({ data, lesson, elapsed, timerState, timerAction, completeTi
   const review = data.reviews.find((item) => item.lessonId === lesson.id);
   const notes = data.notes.filter((note) => note.lessonId === lesson.id);
   const document = data.documents[0];
-  const hasPdf = Boolean(document?.fileUrl);
+  const pdfUrl = document?.fileUrl || (document?.storageKey ? `/api/documents/${document.id}/content` : null);
+  const hasPdf = Boolean(pdfUrl);
   const saveNote = async () => { if (!title.trim() || !body.trim()) return; await action({ type: "note.create", lessonId: lesson.id, title, noteBody: body }); setTitle(""); setBody(""); };
-  const pdfPane = <div className="pdf-pane"><div className="pdf-toolbar"><span>{document?.title ?? "PDF originale"}</span><label>Pagina <input value={pdfPage} min={1} type="number" onChange={(event) => setPdfPage(Math.max(1, Number(event.target.value)))}/></label><button className="icon-button" onClick={() => setPdfZoom((value) => Math.max(60, value - 10))}><ZoomOut size={15}/></button><span>{pdfZoom}%</span><button className="icon-button" onClick={() => setPdfZoom((value) => Math.min(160, value + 10))}><ZoomIn size={15}/></button><button className="icon-button" title="Focus reading"><Fullscreen size={15}/></button></div>{hasPdf ? <iframe title="PDF originale dell'esame" className="pdf-frame" style={{ transform: `scale(${pdfZoom / 100})`, transformOrigin: "top left", width: `${10000 / pdfZoom}%`, height: `${10000 / pdfZoom}%` }} src={`${document.fileUrl}#page=${pdfPage}`}/> : <div className="pdf-empty"><FileText size={32}/><strong>PDF originale non ancora collegato</strong><p>Questa è la modalità PDF reale. Importa il documento per abilitare pagine, zoom e ricerca.</p><span className="demo-badge">ARCHITETTURA PRONTA · DATI IN ATTESA</span></div>}</div>;
+  const pdfPane = <div className="pdf-pane"><div className="pdf-toolbar"><span>{document?.title ?? "PDF originale"}</span><label>Pagina <input value={pdfPage} min={1} type="number" onChange={(event) => setPdfPage(Math.max(1, Number(event.target.value)))}/></label><button className="icon-button" onClick={() => setPdfZoom((value) => Math.max(60, value - 10))}><ZoomOut size={15}/></button><span>{pdfZoom}%</span><button className="icon-button" onClick={() => setPdfZoom((value) => Math.min(160, value + 10))}><ZoomIn size={15}/></button><button className="icon-button" title="Focus reading"><Fullscreen size={15}/></button></div>{hasPdf ? <iframe title="PDF originale dell'esame" className="pdf-frame" style={{ transform: `scale(${pdfZoom / 100})`, transformOrigin: "top left", width: `${10000 / pdfZoom}%`, height: `${10000 / pdfZoom}%` }} src={`${pdfUrl}#page=${pdfPage}`}/> : <div className="pdf-empty"><FileText size={32}/><strong>PDF originale non ancora collegato</strong><p>Questa è la modalità PDF reale. Importa il documento per abilitare pagine, zoom e ricerca.</p><span className="demo-badge">ARCHITETTURA PRONTA · DATI IN ATTESA</span></div>}</div>;
   const lessonPane = <article className="reader-article"><div className="lesson-intro"><span className="intro-number">{String(lesson.order + 1).padStart(2, "0")}</span><div><h2>{lesson.title}</h2><p>{lesson.summary}</p></div></div><div className="learning-box"><strong>Materiale della lezione</strong><p>{lesson.content}</p></div><div className="check-question"><div><span className="eyebrow">STATO DI STUDIO</span><h3>{lesson.completed ? "Lezione completata" : "Quando hai finito, salva il progresso"}</h3></div><button className={`complete-button ${lesson.completed ? "done" : ""}`} onClick={() => void action({ type: "lesson.complete", lessonId: lesson.id })}>{lesson.completed ? <><Check size={16}/> Salvata nel percorso</> : "Segna come completata"}</button></div><div className="learning-box"><strong>Nota personale</strong><input className="note-input" placeholder="Titolo" value={title} onChange={(event) => setTitle(event.target.value)}/><textarea className="note-input note-area" placeholder="Scrivi un appunto da conservare..." value={body} onChange={(event) => setBody(event.target.value)}/><button className="soft-button" onClick={() => void saveNote()}>Salva nota</button>{notes.map((note) => <p key={note.id}><strong>{note.title}:</strong> {note.body}</p>)}</div></article>;
   return <><div className="reader-heading"><div><div className="eyebrow">{unit?.title.toUpperCase()}</div><h1>{lesson.title}<span className="period">.</span></h1><p className="lead">{lesson.durationMinutes} minuti <span className="dot-sep">•</span> {lesson.completed ? "Completata" : "Da studiare"}</p></div><div className="section-actions"><span className="session-pill">{formatSeconds(elapsed)}</span><TimerButton state={timerState} onClick={timerAction}/>{timerState && <button className="soft-button" onClick={completeTimer}>Completa</button>}</div></div><div className="reader-tabs">{(["LESSON", "PDF", "SPLIT VIEW"] as const).map((item) => <button className={mode === item ? "active" : ""} key={item} onClick={() => setMode(item)}>{item}</button>)}</div><div className={`reader-workspace ${mode === "SPLIT VIEW" ? "split" : ""}`}>{mode !== "PDF" && lessonPane}{mode !== "LESSON" && pdfPane}</div><aside className="reader-bottom-grid"><div className="aside-card"><span className="eyebrow">IN QUESTA UNITÀ</span>{unit?.lessons.map((item) => <button className={`aside-link ${item.id === lesson.id ? "active" : ""}`} key={item.id} onClick={() => onSelectLesson(item.id)}>{item.title}</button>)}</div><div className="aside-card note-card"><span className="eyebrow">REVISIONI</span><strong>{data.reviews.length} review aperte</strong><span>{review ? `Da ripassare il ${formatDate(review.dueDate)}.` : "Completa la lezione per programmare il prossimo ripasso."}</span>{review && <button className="soft-button" onClick={() => void action({ type: "review.complete", reviewId: review.id, rating: 4 })}>Segna review completata</button>}</div><div className="aside-card note-card"><span className="eyebrow">SOURCE LINK</span><strong>{document?.status === "PENDING_IMPORT" ? "PDF in attesa" : "PDF collegato"}</strong><span>Il riferimento pagina verrà aperto direttamente nella modalità PDF.</span></div></aside></>;
 }

@@ -51,7 +51,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const examId = await ensureGeneticsSeed();
-  const body = await request.json() as { type?: string; lessonId?: string; reviewId?: string; planItemId?: string; sessionId?: string; rating?: number; title?: string; noteBody?: string; sourcePage?: number; conceptId?: string; slug?: string; fileName?: string; localPath?: string; fileSize?: number; fileModifiedAt?: string; sha256?: string };
+  const body = await request.json() as { type?: string; lessonId?: string; reviewId?: string; planItemId?: string; sessionId?: string; rating?: number; title?: string; noteBody?: string; sourcePage?: number; conceptId?: string; slug?: string; fileName?: string; localPath?: string; fileSize?: number; fileModifiedAt?: string; sha256?: string; storageKey?: string; storageProvider?: string };
     const now = new Date();
     if (body.type === "lesson.complete" && body.lessonId) {
       await prisma.lesson.update({ where: { id: body.lessonId }, data: { completed: true, lastViewedAt: now } });
@@ -66,8 +66,8 @@ export async function POST(request: Request) {
     } else if (body.type === "document.register" && body.slug && body.fileName && body.sha256) {
       await prisma.sourceDocument.upsert({
         where: { slug: body.slug },
-        update: { title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, syncStatus: "DETECTED", status: "DETECTED", examId },
-        create: { examId, slug: body.slug, title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, syncStatus: "DETECTED", status: "DETECTED", sourceType: "PDF" },
+        update: { title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, storageKey: body.storageKey, storageProvider: body.storageProvider, syncStatus: body.storageKey ? "SYNCED" : "DETECTED", status: body.storageKey ? "READY_FOR_PROCESSING" : "DETECTED", examId },
+        create: { examId, slug: body.slug, title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, storageKey: body.storageKey, storageProvider: body.storageProvider, syncStatus: body.storageKey ? "SYNCED" : "DETECTED", status: body.storageKey ? "READY_FOR_PROCESSING" : "DETECTED", sourceType: "PDF" },
       });
     } else if (body.type === "session.start") {
       const current = await prisma.studySession.findFirst({ where: { examId, status: { in: ["ACTIVE", "PAUSED"] } }, orderBy: { startedAt: "desc" } });
