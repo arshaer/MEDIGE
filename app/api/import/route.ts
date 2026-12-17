@@ -12,7 +12,7 @@ type Manifest={mastery?:unknown;exam:string;slug:string;subject:string;title:str
 const invalid=()=>NextResponse.json({error:"File o metadati non validi"},{status:400});
 
 export async function POST(req:NextRequest){
-  if(!canWrite(req)) return denied();
+  if(!await canWrite(req)) return denied();
   const data=await req.formData();
   const source=data.get("pdf");
   const file=source instanceof File?source:{name:String(data.get("name")),size:Number(data.get("size"))};

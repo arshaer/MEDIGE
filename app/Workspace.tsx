@@ -1,4 +1,5 @@
 "use client";
+import {Login,Security,logout} from "./Security";
 import {useEffect,useState} from "react";
 type Exam={archived:boolean;slug:string;id:string;title:string};
 export default function Workspace({children}:{children:(id:string,options:React.ReactNode)=>React.ReactNode}){
@@ -16,18 +17,6 @@ export default function Workspace({children}:{children:(id:string,options:React.
    if(exams.some((e:Exam)=>e.id===target)) setId(target!);
  }
  useEffect(()=>{refresh().catch(e=>setMessage(e.message));},[]);
- async function login(file:File){
-   try{
-    const pem=(await file.text()).replace(/-----[^-]+-----|\s/g,"");
-    const key=await crypto.subtle.importKey("pkcs8",Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),"Ed25519",false,["sign"]);
-    const {challenge}=await (await fetch("/api/access",{cache:"no-store"})).json();
-    if(!challenge.startsWith(location.origin+".")) throw Error();
-    const sig=await crypto.subtle.sign("Ed25519",key,new TextEncoder().encode(challenge));
-    const body=btoa(String.fromCharCode(...new Uint8Array(sig))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
-    if(!(await fetch("/api/access",{method:"POST",body})).ok) throw Error();
-    setMessage(""); await refresh();
-   }catch{setMessage("Accesso non riuscito. Verifica la chiave e il browser.");}
- }
  async function ingest(form:HTMLFormElement){
    const data=new FormData(form);
    data.set("manifest",await (data.get("manifest") as File).text());
@@ -56,13 +45,14 @@ export default function Workspace({children}:{children:(id:string,options:React.
    setMessage((result.created?"Registrato":"Già registrato")+" · SHA-256 "+result.sha256);
    await refresh();
  }
- const exit=<button className="quiet-link" onClick={async()=>{await fetch("/api/access",{method:"DELETE"});location.assign("/")}}>Esci</button>;
+ const exit=<button className="quiet-link" onClick={logout}>Esci</button>;
  const select=<select aria-label="Esame" style={{width:"100%",color:"inherit",background:"transparent",font:"inherit"}} value={id} onChange={e=>location.assign(e.target.value?"/?examId="+encodeURIComponent(e.target.value):"/")}><option value="">Tutti gli esami</option>{list.filter(e=>!e.archived||e.id===id).map(e=><option key={e.id} value={e.id}>{e.title}</option>)}</select>;
+ if(locked)return <Login/>;
  if(id && !locked) return children(id,<div style={{width:"100%",minWidth:0}}>{select}{exit}</div>);
  return <main style={{maxWidth:650,margin:"10vh auto",padding:32,display:"grid",gap:22,overflowWrap:"anywhere"}}>
  <span className="eyebrow">MEDIGE · STUDIO PERSONALE</span>
- {locked===undefined?<p>Connessione…</p>:locked?<><h1>Accedi a MEDIGE</h1><p>Seleziona la chiave personale. La firma viene generata sul dispositivo.</p><input aria-label="Chiave personale" type="file" accept=".pem" onChange={e=>{const f=e.target.files?.[0];if(f)void login(f);e.target.value="";}}/></>:<>
- <h1>I tuoi esami</h1>{select}
+ {locked===undefined?<p>Connessione…</p>:<>
+ <h1>I tuoi esami</h1><Security/>{select}
  {list.filter(e=>!e.archived).map(e=><a key={e.id} className="primary-button" href={"/?examId="+encodeURIComponent(e.id)}>{e.title}</a>)}
  <form className="line33" onSubmit={async e=>{e.preventDefault();const title=new FormData(e.currentTarget).get("title");const res=await fetch("/api/medige",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"exam.create",title})});if(res.ok)location.assign("/?examId="+(await res.json()).id);else setMessage("Creazione non riuscita");}}>
  <input name="title" placeholder="Nome del nuovo esame" required/><button>Crea esame</button></form>

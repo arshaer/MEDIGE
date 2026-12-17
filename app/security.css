@@ -1,0 +1,24 @@
+.gate34{--g-ink:#133635;--g-dim:#496561;--g-panel:#ffffffab;--g-line:#ffffffdd;--g-brand:#126455;--g-page:#eaf3f3;min-height:100dvh;background:var(--g-page);color:var(--g-ink);display:flex;flex-direction:column;justify-content:center;align-items:center;isolation:isolate;position:relative;overflow:hidden;padding:82px 20px 50px;font-family:"DM Sans",system-ui,sans-serif}
+.gate34.night34{--g-ink:#f2fffc;--g-dim:#b9d1d1;--g-line:#a4f6ed32;--g-panel:#102e36bd;--g-page:#061722;--g-brand:#85ecd0;color-scheme:dark}
+.gate34:after,.gate34:before{content:"";position:absolute;inset:-20%;background:radial-gradient(ellipse at 33% 33%,#5edab877,transparent 36%),radial-gradient(ellipse at 67% 71%,#82a3ee66,transparent 34%);z-index:-1;animation:drift34 16s ease-in-out infinite alternate}
+.gate34:after{inset:auto;width:min(78vw,740px);aspect-ratio:1;border:1px solid var(--g-line);border-radius:48% 52% 32% 68%/62% 41% 59% 38%;background:none;box-shadow:0 0 0 30px #ffffff10,0 0 0 65px #ffffff14,0 0 0 106px #ffffff0f;animation-duration:24s;animation-direction:alternate-reverse}
+.login34{width:min(100%,458px);padding:clamp(24px,5vw,46px);text-align:center;backdrop-filter:blur(32px);-webkit-backdrop-filter:blur(32px);background:var(--g-panel);border:1px solid var(--g-line);border-radius:34px;box-shadow:0 28px 80px #09282d17;animation:rise33 .48s ease both}
+.word34,.print34,.gate34 small,.head34,.primary34,.row34 strong{display:flex;align-items:center;justify-content:center;gap:10px}
+.word34{font-size:15px;font-weight:800;letter-spacing:.18em;animation:rise33 .7s ease both}
+.word34 i{display:grid;place-items:center;width:34px;height:34px;background:var(--g-ink);color:var(--g-page);border-radius:12px;letter-spacing:0;font:800 19px system-ui}
+.print34{margin:38px auto 28px;width:98px;height:98px;background:linear-gradient(145deg,#fff8,#5edaac3d);border-radius:42% 58% 53% 47%;color:var(--g-brand);box-shadow:0 0 0 10px #63cda418,0 0 0 19px #63cda411}
+.login34 h1{color:inherit;font:800 clamp(32px,5vw,41px)/1.18 Manrope,system-ui;letter-spacing:-.055em;margin:0}
+.login34 p,.gate34 small{font-size:15px;line-height:1.55;color:var(--g-dim);margin:10px 0 24px}.gate34 small,.login34 .hint34{font-size:13px;margin:20px auto;text-align:center}
+.gate34 .theme34{position:absolute;right:24px;top:24px;border:1px solid var(--g-line);background:var(--g-panel);color:inherit;padding:12px 18px;font:inherit;border-radius:22px;cursor:pointer}
+.gate34 .primary34,.security34 button.primary34,.studio33 .security34 button.primary34:not(.workspace-home *){background:linear-gradient(110deg,#0b514a,#107864);color:white;padding:16px 18px;font:700 16px "DM Sans",system-ui;border-radius:17px;border:none;width:100%;margin:12px 0;cursor:pointer;transition:box-shadow .3s,transform .25s;text-decoration:none}
+.primary34:hover{box-shadow:0 10px 24px #18423a36;transform:translateY(-2px)}
+.login34 details{border-top:1px solid var(--g-line);padding:18px 0 0;font-size:14px;color:var(--g-dim)}
+.login34 summary,.security34 summary{cursor:pointer;font-weight:650}.login34 summary svg,.security34 summary svg{vertical-align:middle;margin-right:5px}
+.login34 input,.security34 input{max-width:100%;font-size:16px}.login34 p[role=alert]{margin-bottom:0;font-weight:600}
+.security34{border:1px solid var(--stroke);border-radius:22px;padding:clamp(14px,3vw,26px);background:var(--surface);color:var(--fg);margin:20px 0;overflow-wrap:anywhere}
+.security34 fieldset{margin:0;min-width:0;padding:0;border:0}.security34 .head34,.row34 strong{justify-content:flex-start}.security34 h2{margin:0;font-size:24px}.security34 h3{margin:22px 0 12px}.security34 p,.studio33 .security34 p{font-size:14px;line-height:1.6;color:var(--dim);margin:10px 0}
+.security34 button,.security34 input{border:1px solid var(--stroke);color:inherit;font:inherit;min-height:44px;background:var(--surface);border-radius:13px;padding:10px 14px;cursor:pointer;margin:4px 5px 4px 0}.security34 input{display:block;width:100%;margin-top:8px}.security34 label{display:block;margin-top:16px}
+.security34 .row34{padding:15px 0;border-top:1px solid var(--stroke)}.security34 details{margin:18px 0 0}.security34 [role=status]:not(:empty){position:sticky;top:6px;z-index:6;background:var(--wash);padding:10px;border-radius:12px;font-weight:700}
+.security34 button:disabled,.gate34 button:disabled,.security34 fieldset:disabled{opacity:.65;cursor:wait}
+@keyframes drift34{from{transform:translate(-3%,1%) rotate(-12deg)}to{transform:translate(5%,-3%) rotate(16deg)}}
+@media(prefers-reduced-motion:reduce){.gate34 *,.gate34:after,.gate34:before{animation:none!important;transition:none!important}}

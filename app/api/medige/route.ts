@@ -45,7 +45,7 @@ async function responseFor(examId: string) {
 }
 
 export async function GET(req:NextRequest) {
-  if(!authorized(req)) return denied();
+  if(!await authorized(req)) return denied();
   try {
     const id=req.nextUrl.searchParams.get("examId");
     if(!id) return NextResponse.json({exams:await catalog()});
@@ -55,7 +55,7 @@ export async function GET(req:NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if(!canWrite(request)) return denied();
+  if(!await canWrite(request)) return denied();
   try {
     const examId=request.nextUrl.searchParams.get("examId");
     if(!request.headers.get("content-type")?.startsWith("application/json"))return denied();

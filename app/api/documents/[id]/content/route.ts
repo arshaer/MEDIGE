@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { authorized, denied } from "@/lib/access";
 
 export async function GET(req:NextRequest, context:{params:Promise<{id:string}>}) {
-  if(!authorized(req)) return denied();
+  if(!await authorized(req)) return denied();
   const {id}=await context.params;
   const examId=req.nextUrl.searchParams.get("examId");
   const missing=()=>new NextResponse(null,{status:404});

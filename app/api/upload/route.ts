@@ -4,7 +4,7 @@ import {handleUploadPresigned} from "@vercel/blob/client";
 import {canWrite,denied} from "@/lib/access";
 import {prisma} from "@/lib/prisma";
 export async function POST(request:NextRequest){
- if(!canWrite(request))return denied();
+ if(!await canWrite(request))return denied();
  const body=await request.json();
  const {slug,sha256}=JSON.parse(body.payload?.clientPayload??"{}");
  if(typeof slug!=="string"||typeof sha256!=="string"||!/^[a-z0-9-]{1,80}$/.test(slug)||!/^[a-f0-9]{64}$/.test(sha256))return denied();
