@@ -69,7 +69,7 @@ export function Security(){
  useEffect(()=>{if(location.origin===site)refresh().catch(e=>say(explain(e)))},[]);
  async function run(task:()=>Promise<unknown>,success="Modifiche salvate."){
   set(true);say("");
-  try{await task();await refresh();say(success)}catch(e){say(explain(e))}finally{set(false)}
+  try{await task();await refresh();say(success)}catch(e){say(explain(e));await refresh().catch(()=>{})}finally{set(false)}
  }
  const [stableHost,check]=useState(true);
  useEffect(()=>check(location.origin===site),[]);
@@ -79,17 +79,18 @@ export function Security(){
  <div role="status">{busy?"Verifica in corso…":message}</div>
  {panel&&<fieldset disabled={busy}>
  <h3>Passkey registrate · {panel.keys.length}</h3>
- {!panel.keys.length&&<p>Non hai ancora una passkey. Conserva la chiave di recupero sul Mac.</p>}
+ {!panel.keys.length&&<p>Per usare la stessa passkey su Mac e iPad, salvala in Password di Apple e attiva il portachiavi iCloud su entrambi. Conserva owner.pem sul Mac.</p>}
  {panel.keys.map(k=><div key={k.id} className="row34"><strong>{k.label}</strong><p>Creata il {stamp(k.created)} · {k.backed?"Backup segnalato dal gestore":"Backup non segnalato"}<br/>Ultimo utilizzo · {k.used?stamp(k.used):"mai"}</p>
  <button onClick={()=>{const name=prompt("Nome della passkey",k.label)?.trim();if(name)run(()=>api("rename",{id:k.id,name}))}}>Rinomina</button>
  <button disabled={!panel.fresh} onClick={()=>{if(confirm("Revocare questa passkey su tutti i dispositivi e chiudere le sue sessioni? "+(panel.keys.length===1?"Resterà il recupero tramite owner.pem.":"")))run(()=>api("revoke",{id:k.id}))}}>Revoca</button></div>)}
  {panel.fresh?<form onSubmit={e=>{e.preventDefault();run(async()=>{
+ if(!browserSupportsWebAuthn())throw Error("Questo browser non supporta le passkey. Usa Safari o Chrome aggiornato.");
  const optionsJSON=await api("register.options");
  const response=await startRegistration({optionsJSON});
  await api("register.finish",{response,name});
  },"Passkey aggiunta. Prova l’accesso prima di chiudere questa sessione.")}}>
  <label>Nome della passkey<input value={name} onChange={e=>label(e.target.value)} required maxLength={60}/></label>
- <button className="primary34" disabled={!name.trim()}><Fingerprint size={20}/>Aggiungi passkey</button></form>:<><p>Per aggiungere o revocare passkey, conferma la tua identità. Dopo dieci minuti è richiesta una nuova verifica.</p><button onClick={()=>run(authenticate)}>Conferma con passkey</button></>}
+ <button className="primary34" disabled={!name.trim()}><Fingerprint size={20}/>Aggiungi passkey</button></form>:<><p>Per aggiungere o revocare passkey, conferma la tua identità. Dopo dieci minuti è richiesta una nuova verifica.</p>{panel.keys.length>0?<button onClick={()=>run(authenticate)}>Conferma con passkey</button>:<p>Usa Recupero protetto qui sotto per confermare la tua identità.</p>}</>}
  <h3>Sessioni attive</h3>
  {panel.sessions.map(s=><div className="row34" key={s.id}><strong><Monitor size={15}/> {s.device} {panel.current===s.id?"· Questa sessione":""}</strong>
  <p>{s.label??"Recupero del proprietario"} · {stamp(s.created)}<br/>Scade il {stamp(s.expires)}</p>
