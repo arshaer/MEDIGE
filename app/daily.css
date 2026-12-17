@@ -1,0 +1,21 @@
+.daily35{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere;--tint35:color-mix(in srgb,currentColor 6%,transparent);--line35:color-mix(in srgb,currentColor 15%,transparent)}
+.daily35>.pane33{display:grid;gap:14px;min-width:0}
+.daily35 summary{cursor:pointer;padding:12px 0}
+.daily35 details,.work35{border-top:1px solid var(--line35)}
+.daily35 .work35{padding:18px 0;display:grid;gap:10px}
+.daily35 .bar35,.work35 form,.flow35{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.daily35 progress{accent-color:#348775;flex:1;height:9px;min-width:0;width:100%}
+.daily35 .stats35{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}
+.stats35>div,.risk35,.flow35 li{padding:16px;border-radius:18px;background:var(--tint35)}
+.stats35 strong{display:block;font-size:1.75rem;margin-top:8px;letter-spacing:-.04em}
+.daily35 .risk35{background:#ffad4224;border:1px solid #e08b36}
+.daily35 .copy35{white-space:pre-wrap;line-height:1.8;max-width:70ch;margin:20px auto}
+.daily35 .flow35{justify-content:flex-start;padding:0;list-style:none}
+.flow35 li+li:before{content:"→ ";color:#349981}
+.work35 form{justify-content:flex-start;align-items:end}
+.work35 label{display:grid;font-size:.83rem;gap:4px}
+.work35 input,.work35 button,.bar35 button{border:1px solid var(--line35);border-radius:12px;padding:10px 14px;background:var(--tint35);color:inherit;min-height:44px;font:inherit}
+.work35 button{background:#226959;color:white}
+.daily35 a{text-decoration:underline;text-underline-offset:3px}
+.daily35 summary h3{margin:6px 0}
+.daily35 small{font-size:.84rem;opacity:.82}

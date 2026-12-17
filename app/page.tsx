@@ -34,6 +34,7 @@ const formatDate = (value: string) => new Intl.DateTimeFormat("it-IT", { day: "2
 import {Lab,pdf,bookOf} from "./Lab";
 import {Agenda,Network,Manage,Analytics,day,clock} from "./Studio";
 import {Security} from "./Security";
+import {Daily} from "./Daily";
 import Workspace from "./Workspace";
 export default function Page() {
  return <Workspace>{(id,options)=><ExamPage key={id} id={id} options={options}/>}</Workspace>;
@@ -97,12 +98,14 @@ function ExamPage({id,options}:{id:string;options:React.ReactNode}) {
  {search&&<section className="pane33"><input autoFocus placeholder="Cerca nelle lezioni…" value={query} onChange={e=>type(e.target.value)}/>{allLessons.filter(l=>(l.title+l.content+JSON.stringify(bookOf(data,l.id))).toLowerCase().includes(query.toLowerCase())).map(l=><button key={l.id} onClick={()=>{find(false);read(l.id)}}>{l.title}</button>)}<button onClick={()=>find(false)}>Chiudi</button></section>}
  {timer&&<div className="line33 timer33"><b>{clock(elapsed)} / {clock(target)}</b>{elapsed>=target&&"Obiettivo raggiunto"}{timer.status==="PAUSED"&&<span>{breakLeft?"Pausa · "+clock(breakLeft):"Pausa libera"}</span>}<button disabled={busy} onClick={toggleTimer}>{timer.status==="ACTIVE"?"Pausa":"Riprendi"}</button><button disabled={busy} onClick={completeTimer}>Termina</button></div>}
  <div className="enter33" key={active}>
+ <Adaptive id={id} view={active}>
  {active==="Home"&&<><PremiumHomeView data={data} lesson={nextLesson} elapsed={elapsed} timerState={timer?.status} timerAction={toggleTimer} onOpen={select}/><div className="grid33"><section className="pane33"><h2>Sessioni recenti</h2>{data.sessions.length===0&&<p>Avvia il timer per registrare lo studio.</p>}{data.sessions.slice(0,4).map(s=><p key={s.id}>{new Date(s.startedAt).toLocaleString("it-IT")} · {clock(timer?.id===s.id?elapsed:s.seconds)} · {s.status}</p>)}</section><section className="pane33"><h2>Scadenze</h2>{data.exam.examDate&&<p>Esame · {data.exam.examDate.slice(0,10)}</p>}{data.plan.filter(p=>p.status!=="DONE").slice(0,5).map(p=><button key={p.id} onClick={()=>select("Plan")}>{p.date.slice(0,10)} · {p.title}</button>)}{!data.exam.examDate&&!data.plan.some(p=>p.status!=="DONE")&&<p>Nessuna scadenza impostata.</p>}</section></div></>}
  {active==="Study Reader"&&(selectedLesson?<Lab key={selectedLesson.id+":"+chapter} initial={chapter} lesson={selectedLesson} action={action} data={data} choose={read}/>:<p>Non ci sono lezioni per la materia scelta.</p>)}
  {active==="Roadmap"&&<Network {...props}/>}
  {active==="Progress"&&<Analytics data={data}/>}
  {active==="Exam Dashboard"&&<Manage {...props}/>}
  {(active==="Plan"||active==="Today")&&<Agenda {...props} today={active==="Today"}/>}
+ </Adaptive>
  {active==="Documents"&&<><h1>Fonti · {data.exam.title}</h1>{!data.documents.length&&<p>Nessun documento importato.</p>}{data.documents.map(d=><section className="pane33" key={d.id}><h2>{d.title}</h2><p>{d.fileName} · {d.fileSize??"—"} byte · {d.status}</p><small style={{overflowWrap:"anywhere"}}>{d.sha256}</small><div className="line33">{d.storageKey?<a href={pdf(data,d.id)} target="_blank" rel="noopener">Apri PDF privato</a>:"PDF non disponibile"}{Array.from(new Set(d.references.map(r=>r.lessonId))).map(l=>l&&<button key={l} onClick={()=>read(l)}>Apri lezione</button>)}</div></section>)}<a href="/">Importa materiale</a></>}
  {active==="Settings"&&<section className="pane33"><h1>Preferenze</h1><button onClick={toggle}>{dark?"Tema chiaro":"Tema scuro"}</button><label> Obiettivo focus <select value={minutes} onChange={e=>{localStorage.pomo33=e.target.value;limit(+e.target.value)}}>{[15,25,45,50].map(n=><option key={n} value={n}>{n} min</option>)}</select></label><p>Il timer continua dopo l’obiettivo. La pausa suggerita dura cinque minuti. Riprendi manualmente.</p><Security/><a href="/">Gestisci esami e accesso</a></section>}
  </div></div></section>
@@ -141,3 +144,8 @@ function PremiumHomeView({ data, lesson, elapsed, timerState, timerAction, onOpe
     </div>
   </div>;
 }
+
+function Adaptive({id,view,children}:{id:string;view:View;children:React.ReactNode}){
+ return ["Home","Today","Study Reader","Progress","Plan","Roadmap"].includes(view)?<Daily id={id} view={view}>{children}</Daily>:<>{children}</>
+}
+
