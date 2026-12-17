@@ -48,7 +48,7 @@ export async function POST(req:NextRequest){
    return reply({ok:true});
   }
   if(action==="endOthers"){
-   await prisma.$executeRaw`UPDATE medige_session SET expires=now() WHERE id<>${current.id}::uuid AND expires>now()`;
+   await prisma.$executeRaw`UPDATE medige_session SET expires=now() WHERE origin=${site} AND id<>${current.id}::uuid AND expires>now()`;
    return reply({ok:true});
   }
   const label=typeof name==="string"?name.trim().slice(0,60):"";

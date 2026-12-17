@@ -121,6 +121,17 @@ BEGIN
   ELSE RAISE EXCEPTION 'unknown command'; END IF;
   b:=jsonb_set(b,'{events}',(b->'events')||jsonb_build_array(c||jsonb_build_object('at',today)));
  END IF;
+ -- Mirror completed learning into the legacy lesson list without changing task weights.
+ IF op IN ('progress','publish','correct','accept','review') THEN
+  UPDATE public."Lesson" l SET completed=NOT EXISTS(
+    SELECT FROM jsonb_array_elements(i->'tasks') a
+    WHERE a->>'kind' NOT IN ('review','simulation')
+      AND NOT EXISTS(SELECT FROM jsonb_array_elements(b->'events') z
+       WHERE z->>'op'='progress' AND z->>'task'=a->>'id' AND z->>'percent'='100'))
+  FROM jsonb_array_elements(b#>'{plan,items}') i,public."StudyUnit" u
+  WHERE l.id=b->'lessons'->(i->>'id')->>'readerId' AND l."unitId"=u.id AND u."examId"=e
+    AND (op='accept' OR i->>'id'=tid);
+ END IF;
  UPDATE daily35.course SET body=b,rev=r+1 WHERE exam=e;
  INSERT INTO daily35.history(exam,request,rev,command) VALUES(e,k,r+1,c);
  RETURN r+1;
