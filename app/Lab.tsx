@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import Slide from "./Slide";
 import type {ApiData,Lesson} from "./page";
 import {Bookmark,Maximize2,Minimize2,Play,Pause,ArrowRight} from "lucide-react";
 import {validateBook,type Visual,type Question} from "@/lib/mastery";
@@ -75,5 +76,5 @@ export function Lab({data,lesson,action,choose,initial=0}:{data:ApiData;lesson:L
  {data.notes.filter(a=>a.lessonId===lesson.id).map(a=><p key={a.id}><b>{a.title}</b> · {a.body}</p>)}</section>
  <button disabled={lesson.completed} onClick={()=>action({type:"lesson.complete",lessonId:lesson.id})}>{lesson.completed?"Lezione completata":"Completa lezione e pianifica il ripasso"}</button>
  {review&&<details><summary>Ripasso · {review.dueDate.slice(0,10)}</summary>Valuta il ripasso svolto {[1,2,3,4,5].map(r=><button key={r} onClick={()=>action({type:"review.complete",reviewId:review.id,rating:r})}>{r}/5</button>)}</details>}</div>}
- {layout!=="Testo"&&href&&<div className="pdf33"><div className="line33">Pagina <input aria-label="Pagina" style={{width:78}} type="number" min={1} value={page} onChange={e=>jump(Math.max(1,+e.target.value))}/>{source(page)}</div><iframe title="PDF originale" src={href+"#page="+page}/></div>}</div></div>
+ {layout!=="Testo"&&href&&<div className="pdf33"><div className="line33">Pagina <input aria-label="Pagina" style={{width:78}} type="number" min={1} value={page} onChange={e=>jump(Math.max(1,+e.target.value))}/>{source(page)}</div><Slide key={href} url={href} page={page} jump={jump}/></div>}</div></div>
 }
