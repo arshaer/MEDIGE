@@ -43,3 +43,9 @@ button:active{filter:brightness(.91)}:focus-visible{outline:3px solid #308dd9;ou
 .home-bento>section:nth-child(2n),.network33 button:nth-child(2n){animation-delay:.06s}.home-bento>section:nth-child(3n){animation-delay:.12s}
 @media(max-width:980px){.grid33,.split33{grid-template-columns:1fr}.split33 .pdf33{grid-row:1;top:0}.split33 iframe{height:33dvh}.hero33 h1,.hero33 p{max-width:100%}.hero33:after,.hero33:before{opacity:.32}.app-shell .page-wrap{padding:18px 14px}.app-shell .topbar{border-radius:0}.line33 select{width:100%}}
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.notice33:not(:empty){position:fixed;bottom:26px;left:50%;transform:translateX(-50%);z-index:1000;border-radius:20px;padding:12px 22px;background:#133e43;color:#fff;box-shadow:0 12px 32px #0002}
+.tabs33{scroll-margin-top:80px}.studio33 .workspace-home .glass-panel :is(h3,p){line-height:1.45}
+.app-shell .sidebar .nav button.active{background:var(--wash);color:var(--accent)}
+.app-shell.theme-dark .sidebar :is(button,select,.brand-name,.brand-sub,.nav-label),.app-shell.theme-dark .topbar :is(button,strong,span){color:var(--fg)}
+.app-shell.theme-dark .sidebar select,.app-shell.theme-dark .line33 button:not([aria-pressed=true]),.app-shell.theme-dark .studio33 details{background-color:#1d3740}
+@media(min-width:981px) and (max-width:1220px){.studio33 .grid33{grid-template-columns:1fr}}

@@ -26,13 +26,13 @@ function VisualBlock({v,source}:{v:Visual;source:(n:number)=>React.ReactNode}){
  <p key={i} className="enter33"><b>{steps[i][0]}</b> — {steps[i][1]}</p><small>Schema didattico qualitativo · nessun valore sperimentale</small></section>
 }
 function Exercise({q,action,lesson,topic,source,data}:{q:Question;action:Act;lesson:Lesson;topic:string;source:React.ReactNode;data:ApiData}){
- const [answer,set]=useState(()=>sessionStorage.getItem(lesson.id+q[2])??""),[show,reveal]=useState(false);
+ const [answer,set]=useState(""),[show,reveal]=useState(false);
  const history=data.entries.filter(e=>e.kind==="attempt"&&e.payload.question===q[2]&&e.payload.lessonId===lesson.id);
- return <section className="pane33"><small>{q[1]} · {topic}</small><h2>{q[2]}</h2><textarea aria-label={q[2]} value={answer} onChange={e=>{set(e.target.value);sessionStorage.setItem(lesson.id+q[2],e.target.value)}} placeholder="Scrivi la risposta o la scaletta dell’orale…"/>
+ return <section className="pane33"><small>{q[1]} · {topic}</small><h2>{q[2]}</h2><textarea aria-label={q[2]} value={answer} onChange={e=>set(e.target.value)} placeholder="Scrivi la risposta o la scaletta dell’orale…"/>
  <button onClick={()=>reveal(!show)}>{show?"Nascondi":"Confronta con il modello"}</button>
  {show&&<div className="enter33"><p>{q[3]}</p>{source}<p>Valuta la tua risposta da 1 (da riprendere) a 5 (autonoma). Scrivi prima la tua risposta.</p>
- <div className="line33">{[1,2,3,4,5].map(r=><button disabled={!answer.trim()} key={r} onClick={async()=>{if(await action({type:"attempt",question:q[2],answer,rating:r,lessonId:lesson.id,topic})){sessionStorage.removeItem(lesson.id+q[2]);set("");reveal(false)}}}>{r}</button>)}</div></div>}
- {history.length>0&&<details><summary>{history.length} tentativi · ripasso {String(history[0].payload.due).slice(0,10)}</summary>{history.map(e=><p key={e.key}>{new Date(e.at).toLocaleString("it-IT")} · {String(e.payload.rating)}/5 · {String(e.payload.answer)}</p>)}</details>}</section>
+ <div className="line33">{[1,2,3,4,5].map(r=><button disabled={!answer.trim()} key={r} onClick={async()=>{if(await action({type:"attempt",question:q[2],answer,rating:r,lessonId:lesson.id,topic})){set("");reveal(false)}}}>{r}</button>)}</div></div>}
+ {history.length>0&&<details><summary>{history.length} {history.length===1?"tentativo":"tentativi"} · ripasso {String(history[0].payload.due).slice(0,10)}</summary>{history.map(e=><p key={e.key}>{new Date(e.at).toLocaleString("it-IT")} · {String(e.payload.rating)}/5 · {String(e.payload.answer)}</p>)}</details>}</section>
 }
 export function Lab({data,lesson,action,choose,initial=0}:{data:ApiData;lesson:Lesson;action:Act;choose:(id:string)=>void;initial?:number}){
  const b=bookOf(data,lesson.id);
@@ -41,13 +41,14 @@ export function Lab({data,lesson,action,choose,initial=0}:{data:ApiData;lesson:L
  const n=b?.chapters[index]?index:0,c=b?.chapters[n];
  const [mode,change]=useState(b?"Learn":"Originale"),[focus,zoom]=useState(false),[layout,view]=useState("Testo"),[page,jump]=useState(1);
  const [note,write]=useState("");
+ 
  const docs=data.documents.filter(d=>d.references.some(r=>r.lessonId===lesson.id));
  const doc=docs[0]??(data.documents.length===1?data.documents[0]:undefined);
  const href=doc?.storageKey?pdf(data,doc.id):null;
  const source=(p:number)=>href?<a key={p} href={href+"#page="+p} target="_blank" rel="noopener">PDF · p. {p}</a>:null;
  const topic=c?.[0]??lesson.title;
  const saved=data.entries.filter(e=>e.kind==="bookmark"&&e.payload.lessonId===lesson.id&&e.payload.value);
- function open(i:number){go(i);localStorage.setItem(storage,String(i));change("Learn");view("Testo")}
+ function open(i:number){go(i);localStorage.setItem(storage,String(i));change("Learn");view("Testo");document.querySelector(".tabs33")?.scrollIntoView({block:"start"})}
  const marked=saved.some(e=>e.payload.topic===topic);
  const review=data.reviews.find(r=>r.lessonId===lesson.id&&!r.completedAt);
  return <div className={focus?"focus33":""}>

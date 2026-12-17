@@ -1,8 +1,0 @@
-<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'"><title>MEDIGE screenshot export</title><textarea aria-label="Screenshot JPEG" rows=6 cols=60></textarea><button>Save JPEG</button><output></output>
-<script>
-document.querySelector("button").onclick=()=>{
- const box=document.querySelector("textarea"), buf=Uint8Array.from(atob(box.value),c=>c.charCodeAt(0));
- if(buf[0]!==255||buf[1]!==216)throw Error();
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf],{type:"image/jpeg"}));a.download="MEDIGE-"+Date.now()+".jpg";a.click();box.value="";document.querySelector("output").textContent=buf.length;
-};
-</script>
