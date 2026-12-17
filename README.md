@@ -27,10 +27,10 @@ Imposta `DATABASE_URL` su Vercel e applica lo schema in `prisma/schema.prisma`. 
 
 ## Phase 3.1 — documenti e MCP
 
-Documents può autorizzare una cartella locale dal browser compatibile, conservare il permission handle in IndexedDB, rilevare PDF ricorsivamente, calcolare SHA-256 e sincronizzare periodicamente mentre la pagina resta aperta.
+MEDIGE non accede alla cartella locale del Mac e non esegue monitoraggio o sincronizzazione browser. Il flusso previsto è: cartella locale → task ChatGPT/Work autorizzato → analisi del documento → Blob privato + Neon → MEDIGE.
 
-Per il caricamento privato servono uno store Vercel Blob Private collegato al progetto e l’accesso Blob nell’ambiente Preview. Il codice usa client upload multipart per PDF grandi e non salva credenziali nel frontend.
+In ChatGPT desktop, apri un nuovo task Work, apri la cartella che contiene il PDF e concedi l’accesso solo per quel task. Chiedi esplicitamente di processare il documento. L’app desktop può lavorare sui file locali quando la cartella viene aperta e autorizzata; il progetto ChatGPT web da solo non eredita automaticamente questo accesso.
 
-Il server MCP autenticato è disponibile su `/api/mcp` e richiede `Authorization: Bearer <MEDIGE_MCP_TOKEN>`. Configura `MEDIGE_MCP_TOKEN` come variabile segreta nell’ambiente Preview. Poi, in ChatGPT web: Plugins → Add custom MCP server → endpoint HTTPS della preview → autenticazione Bearer. Il collegamento deve essere approvato dal tuo account/workspace; non è automatico per le normali conversazioni di progetto.
+Il server MCP autenticato è disponibile su `/api/mcp` e richiede `Authorization: Bearer <MEDIGE_MCP_TOKEN>`. Configura `MEDIGE_MCP_TOKEN` come variabile segreta nell’ambiente Preview. Le connessioni custom MCP dipendono dal piano e dai permessi del workspace; per un server remoto usa l’endpoint HTTPS della preview, mentre un server locale richiede un Secure MCP Tunnel.
 
-Tool MCP disponibili: `medige_list_documents`, `medige_get_document`, `medige_create_lesson`. Il writeback deve essere verificato con un PDF campione prima di processare Genetics.
+Tool MCP disponibili: `medige_list_documents`, `medige_get_document`, `medige_create_lesson`. Il writeback e la lettura del PDF originale devono essere verificati con un PDF campione prima di processare Genetics.
