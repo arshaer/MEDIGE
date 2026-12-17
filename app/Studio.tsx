@@ -30,12 +30,12 @@ export function Manage({data,action,read}:Props){
  <button onClick={async()=>{if(await action({type:"archive",value:!archive}))location.assign("/")}}>{archive?"Ripristina":"Archivia esame"}</button> <a href="/">Tutti gli esami</a></section>
  {[...data.units,undefined].map(u=><section className="pane33" key={u?.id??"add"}><form className="line33" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget;if(await action({type:"unit.save",unitId:u?.id,title:new FormData(f).get("title")})&&!u)f.reset()}}><input placeholder="Nuova materia" defaultValue={u?.title} name="title" required/><button>{u?"Rinomina":"Crea materia"}</button></form>{u?.lessons.map(l=><button key={l.id} onClick={()=>read(l.id)}>{l.completed?"✓ ":""}{l.title}</button>)}{u&&!u.lessons.length&&<p>Ancora nessuna lezione.</p>}</section>)}</>
 }
-export function Network({data,read}:Props){
+export function Network({data,read,initialLesson}:Props & {initialLesson?:string}){
  const [collapsed,fold]=useState(false);
- const [which,choose]=useState(lessons(data)[0]?.id),[index,set]=useState(0),[scale,zoom]=useState(1),[journey,toggle]=useState(false);
+ const [which,choose]=useState(initialLesson??lessons(data)[0]?.id),[index,set]=useState(0),[scale,zoom]=useState(1),[journey,toggle]=useState(false);
  const drag=useRef<{x:number;y:number}|null>(null);
  const b=bookOf(data,which);
- const nodes=b?b.chapters.map((t,i)=>({title:t[0],desc:t[4],page:t[1].find(p=>p>1)??t[1][0],lesson:which,index:i,score:attempts(data).find(a=>a.payload.lessonId===which&&a.payload.topic===t[0])?.payload.rating})):data.concepts.map(c=>{const r=data.documents.flatMap(d=>d.references).find(r=>r.conceptId===c.id);return {title:c.title,desc:c.description,page:r?.pageStart,lesson:r?.lessonId,index:0,score:c.mastery}});
+ const nodes=b?b.chapters.map((t,i)=>({title:t[0],desc:t[4],page:t[1][0],lesson:which,index:i,score:attempts(data).find(a=>a.payload.lessonId===which&&a.payload.topic===t[0])?.payload.rating})):data.concepts.map(c=>{const r=data.documents.flatMap(d=>d.references).find(r=>r.conceptId===c.id);return {title:c.title,desc:c.description,page:r?.pageStart,lesson:r?.lessonId,index:0,score:c.mastery}});
  const edges=b?b.edges:data.relations.map(r=>[data.concepts.findIndex(c=>c.id===r.fromConcept.id),data.concepts.findIndex(c=>c.id===r.toConcept.id)]).filter(e=>e.every(i=>i>=0));
  const visible=nodes.map((_,i)=>i).filter(i=>!collapsed||index===i||edges.some(e=>e.includes(index)&&e.includes(i)));
  const xy=(i:number)=>[journey?148:125+(visible.indexOf(i)%2)*236,50+visible.indexOf(i)*94];

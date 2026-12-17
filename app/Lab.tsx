@@ -40,19 +40,22 @@ export function Lab({data,lesson,action,choose,initial=0}:{data:ApiData;lesson:L
  const storage="reader33/"+lesson.id;
  const [index,go]=useState(()=>initial>=0?initial:Number(localStorage.getItem(storage))||0);
  const n=b?.chapters[index]?index:0,c=b?.chapters[n];
- const [mode,change]=useState(b?"Learn":"Originale"),[focus,zoom]=useState(false),[layout,view]=useState("Testo"),[page,jump]=useState(1);
+ const requested=Number(new URLSearchParams(location.search).get("page"));
+ const split=c?.[1].includes(requested);
+ const [mode,change]=useState(b?"Learn":"Originale"),[focus,zoom]=useState(false),[layout,view]=useState(split?"Affianca":"Testo"),[page,jump]=useState(split?requested:c?.[1][0]??1);
  const [note,write]=useState("");
  
  const docs=data.documents.filter(d=>d.references.some(r=>r.lessonId===lesson.id));
- const doc=docs[0]??(data.documents.length===1?data.documents[0]:undefined);
+ const doc=docs[0]??(!b?.adaptiveTopic&&data.documents.length===1?data.documents[0]:undefined);
  const href=doc?.storageKey?pdf(data,doc.id):null;
  const source=(p:number)=>href?<a key={p} href={href+"#page="+p} target="_blank" rel="noopener">PDF · p. {p}</a>:null;
  const topic=c?.[0]??lesson.title;
  const saved=data.entries.filter(e=>e.kind==="bookmark"&&e.payload.lessonId===lesson.id&&e.payload.value);
- function open(i:number){go(i);localStorage.setItem(storage,String(i));change("Learn");view("Testo");document.querySelector(".tabs33")?.scrollIntoView({block:"start"})}
+ function open(i:number){if(!b?.chapters[i])return;go(i);jump(b.chapters[i][1][0]);const url=new URL(location.href);url.searchParams.set("lesson",lesson.id);url.searchParams.set("chapter",String(i));url.searchParams.delete("page");history.replaceState(null,"",url);localStorage.setItem(storage,String(i));change("Learn");view("Testo");document.querySelector(".tabs33")?.scrollIntoView({block:"start"})}
  const marked=saved.some(e=>e.payload.topic===topic);
  const review=data.reviews.find(r=>r.lessonId===lesson.id&&!r.completedAt);
  return <div className={focus?"focus33":""}>
+ {b?.adaptiveTopic&&<div className="line33"><a href={"/?examId="+encodeURIComponent(data.exam.id)+"&view=Today#topic-"+b.adaptiveTopic}>Programma e progressi</a><a href={"/?examId="+encodeURIComponent(data.exam.id)+"&view=Roadmap&lesson="+encodeURIComponent(lesson.id)}>Mappa della lezione</a><small>Edizione {b.edition}</small></div>}
  <div className="line33"><select aria-label="Lezione" value={lesson.id} onChange={e=>choose(e.target.value)}>{data.units.map(u=><optgroup label={u.title} key={u.id}>{u.lessons.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}</optgroup>)}</select>
  <button onClick={()=>zoom(!focus)}>{focus?<Minimize2 size={16}/>:<Maximize2 size={16}/>} {focus?"Esci da focus":"Focus"}</button>
  {href&&["Testo","PDF","Affianca"].map(l=><button key={l} aria-pressed={layout===l} onClick={()=>view(l)}>{l}</button>)}</div>
@@ -60,10 +63,10 @@ export function Lab({data,lesson,action,choose,initial=0}:{data:ApiData;lesson:L
  {layout!=="PDF"&&<div style={{minWidth:0}}>
  <div className="line33 tabs33">{(b?["Learn","Explore","Deep Dive","Review","Active Recall","Exam Mode","Originale"]:["Originale"]).map(m=><button key={m} aria-pressed={m===mode} onClick={()=>change(m)}>{m}</button>)}</div>
  {b&&c&&mode!=="Originale"?<div key={mode} className="enter33">
- <section className="hero33"><small>MASTERY · EDIZIONE IN VALUTAZIONE</small><h1>{b.title}</h1><p>{b.intro}</p></section>
+ <section className="hero33"><small>MASTERY · {b.edition?"EDIZIONE "+b.edition:"EDIZIONE IN VALUTAZIONE"}</small><h1>{b.title}</h1><p>{b.intro}</p></section>
  {mode==="Learn"&&<><details><summary>Prerequisiti e obiettivi</summary><p>{b.prereq}</p></details>
  <div className="line33">{b.chapters.map(([t],i)=><button key={t} aria-pressed={n===i} onClick={()=>open(i)}>{i+1} · {t}</button>)}</div>
- <article key={n} className="pane33 enter33"><div className="line33"><small>DALLE DIAPOSITIVE</small>{c[1].map(source)}</div><h2>{c[2]}</h2><p>{c[3]}</p><h3>Ragionamento guidato</h3><p>{c[4]}</p><div className="call33"><h3>Leggi la figura</h3><p>{c[5]}</p>{href&&<button onClick={()=>{jump(c[1].find(p=>p>1)??1);view("Affianca")}}>Affianca la fonte · p. {c[1].find(p=>p>1)??1}</button>}</div>
+ <article key={n} className="pane33 enter33"><div className="line33"><small>DALLE DIAPOSITIVE</small>{c[1].map(p=><span key={p}>{source(p)} {href&&<button onClick={()=>{jump(p);view("Affianca")}}>Affianca p. {p}</button>}</span>)}</div><h2>{c[2]}</h2><p>{c[3]}</p><h3>Ragionamento guidato</h3><p>{c[4]}</p><div className="call33"><h3>Leggi la figura</h3><p>{c[5]}</p>{href&&<button onClick={()=>{jump(c[1].find(p=>p>1)??1);view("Affianca")}}>Affianca la fonte · p. {c[1].find(p=>p>1)??1}</button>}</div>
  <details><summary>Errore da evitare</summary><p>{c[6]}</p></details>
  <div className="line33"><button onClick={()=>action({type:"bookmark",lessonId:lesson.id,topic,value:!marked})}><Bookmark size={15}/>{marked?"Rimuovi segnalibro":"Salva segnalibro"}</button><button className="go33" onClick={()=>n+1<b.chapters.length?open(n+1):change("Active Recall")}>Continua →</button></div></article>
  {saved.map(e=><button key={e.key} onClick={()=>open(b.chapters.findIndex(t=>t[0]===e.payload.topic))}>★ {String(e.payload.topic)}</button>)}</>}
@@ -74,7 +77,7 @@ export function Lab({data,lesson,action,choose,initial=0}:{data:ApiData;lesson:L
  </div>:<article className="pane33"><small>LEZIONE ORIGINALE</small><h1>{lesson.title}</h1><p style={{whiteSpace:"pre-line"}}>{lesson.content}</p>{docs.map(d=>d.references.filter(r=>r.lessonId===lesson.id).map((r,i)=><p key={i}>{r.label} · {d.storageKey&&<a href={pdf(data,d.id)+"#page="+r.pageStart} target="_blank" rel="noopener">{d.title} p. {r.pageStart}–{r.pageEnd}</a>}</p>))}</article>}
  <section className="pane33"><h3>Quaderno</h3><textarea value={note} onChange={e=>write(e.target.value)} placeholder="Annota un collegamento…"/><button disabled={!note.trim()} onClick={async()=>{if(await action({type:"note.create",title:topic,noteBody:note,lessonId:lesson.id}))write("")}}>Salva nota</button>
  {data.notes.filter(a=>a.lessonId===lesson.id).map(a=><p key={a.id}><b>{a.title}</b> · {a.body}</p>)}</section>
- <button disabled={lesson.completed} onClick={()=>action({type:"lesson.complete",lessonId:lesson.id})}>{lesson.completed?"Lezione completata":"Completa lezione e pianifica il ripasso"}</button>
+ {b?.adaptiveTopic?<a className="go33" href={"/?examId="+encodeURIComponent(data.exam.id)+"&view=Today#topic-"+b.adaptiveTopic}>Registra attività e minuti</a>:<button disabled={lesson.completed} onClick={()=>action({type:"lesson.complete",lessonId:lesson.id})}>{lesson.completed?"Lezione completata":"Completa lezione e pianifica il ripasso"}</button>}
  {review&&<details><summary>Ripasso · {review.dueDate.slice(0,10)}</summary>Valuta il ripasso svolto {[1,2,3,4,5].map(r=><button key={r} onClick={()=>action({type:"review.complete",reviewId:review.id,rating:r})}>{r}/5</button>)}</details>}</div>}
  {layout!=="Testo"&&href&&<div className="pdf33"><div className="line33">Pagina <input aria-label="Pagina" style={{width:78}} type="number" min={1} value={page} onChange={e=>jump(Math.max(1,+e.target.value))}/>{source(page)}</div><Slide key={href} url={href} page={page} jump={jump}/></div>}</div></div>
 }

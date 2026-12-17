@@ -3,7 +3,7 @@ export type Task={id:string;goal:string;date:string;minutes:number;kind:"section
 export type Topic={id:string;title:string;path:string[];needs:string[];source:string;doc?:string;from:number;to:number;tasks:Task[]}
 export type Plan={exam:string;days:Day[];items:Topic[]}
 type Event={op:string;topic:string;task:string;at:string;percent:number;actual:number;score:number;kind:string;question:string;answer:string;active:boolean;reason:string}
-export type Course={rev:number;today:string;plan:Plan;proposal?:Plan;proposalId?:string;events:Event[];lessons:Record<string,{status:string;text:string;steps:string[]}>}
+export type Course={rev:number;today:string;plan:Plan;proposal?:Plan;proposalId?:string;events:Event[];lessons:Record<string,{status:string;text:string;steps:string[];readerId?:string;version?:number;book?:{chapters:[string,number[]][]}}>}
 export const core=(t:Task)=>t.kind!=="review"&&t.kind!=="simulation"
 export function engine(c:Course){
  const {today,plan,events}=c
@@ -72,4 +72,3 @@ export function engine(c:Course){
  return {jobs,opening,calendar,overflow,actual,planned,daily:ratio(earned,planned),coverage,topics,unlocked,done,readiness,assessed:assessed.length,
  review:ratio(reviews.reduce((s,e)=>s+Number(e.score),0),reviews.length*100)}
 }
-

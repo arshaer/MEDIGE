@@ -67,6 +67,8 @@ export async function POST(request: NextRequest) {
     if(body.conceptId!=null && (typeof body.conceptId!=="string" || !await prisma.concept.findFirst({where:{id:body.conceptId,examId}}))) return denied();
     const now = new Date();
     if (body.type === "lesson.complete" && body.lessonId) {
+      const [adaptive]=await prisma.$queryRaw<{found:boolean}[]>`SELECT EXISTS(SELECT 1 FROM "StudyEntry" WHERE "examId"=${examId} AND kind='mastery' AND key=${body.lessonId} AND payload ? 'adaptiveTopic') AS found`;
+      if(adaptive.found)return NextResponse.json({error:"Usa le attività del piano adattivo."},{status:409});
       await prisma.lesson.update({ where: { id: body.lessonId, unit:{examId} }, data: { completed: true, lastViewedAt: now } });
       const openReview = await prisma.review.findFirst({ where: { examId, lessonId: body.lessonId, completedAt: null } });
       if (!openReview) { const dueDate = new Date(now); dueDate.setDate(dueDate.getDate() + 3); await prisma.review.create({ data: { examId, lessonId: body.lessonId, dueDate } }); }

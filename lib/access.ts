@@ -11,7 +11,7 @@ export const random=()=>randomBytes(32).toString("base64url");
 export const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 export const denied=()=>reply({error:"Accesso richiesto"},401);
 export function stable(req:NextRequest){
- return req.headers.get("host")===rpID && req.nextUrl.origin===site;
+ return (process.env.VERCEL_ENV!=="production"||rpID==="medige.vercel.app") && req.headers.get("host")===rpID && req.nextUrl.origin===site;
 }
 export function localSignature(message:string,sig:string){
  try{
@@ -41,7 +41,7 @@ export async function session(req:NextRequest){
  }else if(!/^[\w-]{43}$/.test(value))return null;
  const [s]=await prisma.$queryRaw<Session[]>`SELECT s.id,s.credential,s.created,s.expires FROM medige_session s
  LEFT JOIN medige_passkey p ON p.id=s.credential WHERE s.digest=${hash} AND s.origin=${origin} AND s.expires>now()
- AND (s.credential IS NULL OR (p.id IS NOT NULL AND p.revoked IS NULL))`;
+ AND (s.credential IS NULL OR (p.rp=${rpID} AND p.id IS NOT NULL AND p.revoked IS NULL))`;
  return s??null;
 }
 export async function authorized(req:NextRequest){return !!(await session(req))}
@@ -51,7 +51,7 @@ export async function signIn(req:NextRequest,credential:string|null){
  const seconds=credential?30*86400:43200;
  await prisma.$transaction(async tx=>{
   if(credential){
-   const ok=await tx.$queryRaw<unknown[]>`SELECT id FROM medige_passkey WHERE id=${credential} AND revoked IS NULL FOR UPDATE`;
+   const ok=await tx.$queryRaw<unknown[]>`SELECT id FROM medige_passkey WHERE rp=${rpID} AND id=${credential} AND revoked IS NULL FOR UPDATE`;
    if(!ok.length)throw Error("Revoked");
   }
   await tx.$executeRaw`UPDATE medige_session SET expires=now() WHERE digest=${old} AND expires>now()`;

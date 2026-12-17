@@ -1,7 +1,7 @@
 type Chapter=[string,number[],string,string,string,string,string];
 export type Visual=["structure"|"path"|"cycle",string,number,[string,string][]];
 export type Question=[number,string,string,string];
-type Book={external?:string;citation?:string;title:string;intro:string;prereq:string;chapters:Chapter[];edges:[number,number][];visuals:Visual[];questions:Question[]};
+type Book={adaptiveTopic?:string;edition?:number;external?:string;citation?:string;title:string;intro:string;prereq:string;chapters:Chapter[];edges:[number,number][];visuals:Visual[];questions:Question[]};
 const str=(v:unknown)=>typeof v==="string";
 export function validateBook(value:unknown){
  const x=value as Book;

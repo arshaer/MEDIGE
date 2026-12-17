@@ -2,12 +2,15 @@
 import {useEffect,useState,useMemo,useCallback,useRef} from "react"
 import {engine,type Course,type Topic,type Task} from "@/lib/daily"
 import "./daily.css"
+import type {ApiData} from "./page"
 const days={learn:"Studio",review:"Ripasso",buffer:"Margine di recupero",simulation:"Simulazione protetta"}
 const statuses:Record<string,string>={Planned:"Pianificata",Draft:"Bozza",Verified:"Verificata",Published:"Pubblicata","Not started":"Da iniziare",Studying:"In corso",Studied:"Studiato",Reviewed:"Ripassato",Mastered:"Consolidato"}
 const date=(v:string)=>new Date(v+"T12:00:00Z").toLocaleDateString("it-IT",{day:"numeric",month:"short",timeZone:"Europe/Rome"})
-export function Daily({id,view,children}:{id:string;view:string;children:React.ReactNode}){
+export function Daily({id,view,children,data,reload}:{id:string;view:string;children:React.ReactNode;data:ApiData;reload:()=>Promise<void>}){
  const [course,set]=useState<Course|null>(),[error,warn]=useState(""),[busy,lock]=useState(false)
  const seq=useRef(0)
+ const snapshot=useRef({data,reload})
+ snapshot.current={data,reload}
  const refresh=useCallback(async()=>{
   const n=++seq.current
   try{
@@ -15,7 +18,10 @@ export function Daily({id,view,children}:{id:string;view:string;children:React.R
    if(r.status===401){location.reload();return}
    if(!r.ok)throw Error()
    const next=await r.json()
-   if(seq.current===n){set(next);warn("")}
+   if(seq.current===n){
+    set(next);warn("")
+    if(next&&Object.values((next as Course).lessons).some(l=>l.readerId&&snapshot.current.data.entries.find(e=>e.kind==="mastery"&&e.key===l.readerId)?.payload.edition!==l.version))await snapshot.current.reload()
+   }
   }catch{warn("Aggiornamento non disponibile. Riprova.")}
  },[id])
  useEffect(()=>{
@@ -25,6 +31,11 @@ export function Daily({id,view,children}:{id:string;view:string;children:React.R
   window.addEventListener("focus",poll)
   return ()=>{clearInterval(timer);window.removeEventListener("focus",poll)}
  },[refresh])
+ useEffect(()=>{
+  if(!course||!location.hash.startsWith("#topic-"))return
+  const el=document.getElementById(location.hash.slice(1))
+  if(el instanceof HTMLDetailsElement){el.open=true;el.scrollIntoView({block:"start"})}
+ },[!!course,view])
  const m=useMemo(()=>course?engine(course):null,[course])
  if(!course||!m)return <>{error&&<button onClick={refresh}>{error}</button>}{children}</>
  const {plan,today,lessons,events,rev}=course
@@ -32,6 +43,7 @@ export function Daily({id,view,children}:{id:string;view:string;children:React.R
  const list=[...m.opening,...(current?.slots??[])].filter((j,i,a)=>i===a.findIndex(x=>x.task.id===j.task.id))
  const published=plan.items.filter(i=>lessons[i.id]?.status==="Published").length
  const status=(i:Topic)=>statuses[lessons[i.id]?.status??"Planned"]
+ const reader=(i:Topic,chapter=0,page?:number)=>"/?"+new URLSearchParams({examId:id,view:"Study Reader",lesson:lessons[i.id].readerId!,chapter:String(chapter),...(page?{page:String(page)}:{})})
  const source=(i:Topic)=>{
   const label=i.source+" · pp. "+i.from+"–"+i.to
   return i.doc?<a target="_blank" rel="noopener noreferrer" href={"/api/documents/"+encodeURIComponent(i.doc)+"/content?examId="+encodeURIComponent(id)+"#page="+i.from}>{label}</a>:<span>{label}</span>
@@ -51,7 +63,7 @@ export function Daily({id,view,children}:{id:string;view:string;children:React.R
   const ready=lessons[i.id]?.status==="Published"
   return <article key={t.id} className="work35">
    <small>{recovery?"Recupero · ":""}{i.title} · {minutes??t.minutes} min · {status(i)}</small>
-   <h3>{t.goal}</h3>{source(i)}
+   <h3>{t.goal}</h3>{source(i)}{lessons[i.id]?.readerId&&<div className="line33"><a href={reader(i)}>Apri Mastery Reader</a><a href={"#topic-"+i.id} onClick={()=>{const el=document.getElementById("topic-"+i.id);if(el instanceof HTMLDetailsElement)el.open=true}}>Vai al programma</a></div>}
    <div className="bar35"><progress value={done} max={100}/><b>{done}%</b></div>
    {done<100&&(!ready?<p>In preparazione</p>:!open?<p>In attesa dei prerequisiti o della data prevista</p>:
    <form key={done} onSubmit={e=>{e.preventDefault();void save(e.currentTarget,i,t)}}>
@@ -64,7 +76,10 @@ export function Daily({id,view,children}:{id:string;view:string;children:React.R
  const backlog=m.overflow.reduce((s,j)=>s+j.minutes,0)
  const reviews=m.jobs.filter(j=>j.task.kind==="review"&&m.done(j.task)<100).sort((a,b)=>a.task.date.localeCompare(b.task.date))
  const metrics=[["Piano di oggi",m.daily],["Copertura",m.coverage],["Ripassi valutati",m.review],["Preparazione",m.readiness]] as const
+ const showReader=view==="Study Reader"&&plan.items.some(i=>lessons[i.id]?.readerId)
+ const integrated=showReader||view==="Roadmap"||view==="Progress"
  return <div className="daily35">
+ {integrated&&<div style={{minWidth:0}}>{children}</div>}
  <section className="pane33">
  <div className="bar35"><span className="eyebrow">Percorso adattivo · {date(today)}</span><button onClick={refresh}>Aggiorna · v{rev}</button></div>
  <h1>{current?days[current.kind]:"Giorno libero"} · {current?.minutes??0} min</h1>
@@ -82,16 +97,16 @@ export function Daily({id,view,children}:{id:string;view:string;children:React.R
  <section className="pane33"><h2>{view==="Study Reader"?"Lezioni del professore":"Programma e padronanza"}</h2>
  {m.topics.map(({topic:i,state,score,weak})=>{
   const l=lessons[i.id]
-  return <details key={i.id} open={view==="Study Reader"&&l?.status==="Published"}>
+  return <details id={"topic-"+i.id} key={i.id} open={view==="Study Reader"&&l?.status==="Published"&&!l.readerId}>
    <summary><small>{i.path.join(" / ")}</small><h3>{i.title}</h3>{status(i)} · {statuses[state]} · {score===null?"Senza prova":score+"%"} {weak&&"· Da rinforzare"}</summary>
    {source(i)}{i.needs.length>0&&<p>Prima completa {i.needs.map(k=>plan.items.find(x=>x.id===k)?.title).join(", ")}</p>}
-   {l?.status==="Published"&&<><p className="copy35">{l.text}</p>
+   {l?.status==="Published"&&<>{l.readerId&&l.book?<><p><a href={reader(i)}>Apri Mastery Reader · edizione {l.version}</a></p>{l.book.chapters.map(([title,pages],idx)=><div className="line33" key={idx}><a href={reader(i,idx)}>{idx+1} · {title}</a>{i.doc&&pages.map(p=><a key={p} href={reader(i,idx,p)}>p. {p}</a>)}</div>)}</>:<p className="copy35">{l.text}</p>}
    {l.steps.length>0&&<ol className="flow35">{l.steps.map((s,n)=><li key={n}>{s}</li>)}</ol>}
    {events.filter(e=>e.op==="faq"&&e.topic===i.id).map((e,n)=><div key={n}><b>{e.question}</b><p>{e.answer}</p></div>)}</>}
    {i.tasks.map(t=>activity(i,t))}
   </details>
  })}</section>
  <section className="pane33"><h2>Calendario residuo</h2>{m.calendar.map(d=><details key={d.date}><summary>{date(d.date)} · {days[d.kind]} · {d.capacity} min liberi su {d.minutes}</summary>{d.slots.map(j=><p key={j.task.id}>{j.recovery?"Recupero · ":""}{j.task.goal} · {j.minutes} min</p>)}</details>)}</section>
- <details className="pane33"><summary>Strumenti e materiali originali</summary>{children}</details>
+ {!integrated&&<details className="pane33"><summary>Strumenti e materiali originali</summary>{children}</details>}
  </div>
 }

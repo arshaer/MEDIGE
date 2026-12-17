@@ -46,7 +46,7 @@ function ExamPage({id,options}:{id:string;options:React.ReactNode}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dark,setDark]=useState(false),[search,find]=useState(false),[query,type]=useState(""),[chapter,open]=useState(-1),[busy,lock]=useState(false);
  const [minutes,limit]=useState(25),[now,tick]=useState(Date.now());
- useEffect(()=>{setDark(localStorage.theme33==="dark");limit(Number(localStorage.pomo33)||25);const url=new URLSearchParams(location.search);const tab=url.get("view")??sessionStorage.getItem("tab/"+id);if(nav.some(n=>n.label===tab)||tab==="Settings")setActive(tab as View);setSelectedLessonId(localStorage.getItem("lesson/"+id)??undefined);setSubject(localStorage.getItem("subject/"+id)??"")},[id]);
+ useEffect(()=>{setDark(localStorage.theme33==="dark");limit(Number(localStorage.pomo33)||25);const url=new URLSearchParams(location.search);const tab=url.get("view")??sessionStorage.getItem("tab/"+id);if(nav.some(n=>n.label===tab)||tab==="Settings")setActive(tab as View);const deep=url.get("lesson");if(deep)open(Number(url.get("chapter")??0));setSelectedLessonId(deep??localStorage.getItem("lesson/"+id)??undefined);setSubject(deep?"":localStorage.getItem("subject/"+id)??"")},[id]);
   const [data, setData] = useState<ApiData | null>(null);
  useEffect(()=>{if(data?.activeSession?.status!=="PAUSED")return;const t=setInterval(()=>tick(Date.now()),1000);return()=>clearInterval(t)},[data?.activeSession?.status]);
   const [error, setError] = useState("");
@@ -65,9 +65,9 @@ function ExamPage({id,options}:{id:string;options:React.ReactNode}) {
   useEffect(() => { if (!data?.activeSession || data.activeSession.status !== "ACTIVE") return; const base=data.activeSession.elapsedSeconds,anchor=Date.now();const timer = window.setInterval(() => setElapsed(base+Math.floor((Date.now()-anchor)/1000)), 1000); return () => window.clearInterval(timer); }, [data?.activeSession]);
   const allLessons = useMemo(() => data?.units.flatMap((unit) => unit.lessons) ?? [], [data]);
   const pool=subject?data?.units.find(u=>u.id===subject)?.lessons??[]:allLessons;
-  const nextLesson = pool.find((lesson) => !lesson.completed) ?? pool[0];
+  const nextLesson = (active==="Study Reader"||active==="Roadmap"?pool.find(l=>bookOf(data!,l.id)?.adaptiveTopic):undefined) ?? pool.find((lesson) => !lesson.completed) ?? pool[0];
   const selectedLesson = allLessons.find((lesson) => lesson.id === selectedLessonId) ?? nextLesson;
-  const select = (view: View, lessonId?: string) => { if (lessonId) {setSelectedLessonId(lessonId);setSubject(data?.units.find(u=>u.lessons.some(l=>l.id===lessonId))?.id??"");} open(-1);sessionStorage.setItem("tab/"+id,view);if(lessonId){localStorage.setItem("lesson/"+id,lessonId);localStorage.setItem("subject/"+id,data?.units.find(u=>u.lessons.some(l=>l.id===lessonId))?.id??"")}history.replaceState(null,"","/?examId="+encodeURIComponent(id)+"&view="+encodeURIComponent(view));setActive(view); setMenuOpen(false);window.scrollTo(0,0); };
+  const select = (view: View, lessonId?: string) => { if (lessonId) {setSelectedLessonId(lessonId);setSubject(data?.units.find(u=>u.lessons.some(l=>l.id===lessonId))?.id??"");} open(-1);sessionStorage.setItem("tab/"+id,view);if(lessonId){localStorage.setItem("lesson/"+id,lessonId);localStorage.setItem("subject/"+id,data?.units.find(u=>u.lessons.some(l=>l.id===lessonId))?.id??"")}history.replaceState(null,"","/?examId="+encodeURIComponent(id)+"&view="+encodeURIComponent(view)+(lessonId?"&lesson="+encodeURIComponent(lessonId):""));setActive(view); setMenuOpen(false);window.scrollTo(0,0); };
   const action = async (payload: Record<string, unknown>) => {
     if(busy){setError("Attendi il salvataggio prima di riprovare.");return false;}lock(true);setError("");try{
     const response = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
@@ -84,7 +84,7 @@ function ExamPage({id,options}:{id:string;options:React.ReactNode}) {
 
   if (!data) return <main className={`app-shell ${dark ? "theme-dark" : ""}`}><section className="content"><div className="page-wrap"><div className="large-placeholder"><div className="placeholder-orb"><BookOpen size={30}/></div><h2>{error ? "Collegamento al database richiesto" : "Caricamento MEDIGE"}</h2><p>{error ? "Controlla la configurazione del database e ricarica la pagina." : "Recupero il tuo percorso di studio persistente."}</p><button className="primary-button" onClick={() => void load()}>Riprova</button></div></div></section></main>;
 
-  const read=(lessonId:string,n=-1)=>{select("Study Reader",lessonId);open(n)};
+  const read=(lessonId:string,n=-1)=>{select("Study Reader",lessonId);open(n);if(n>=0)history.replaceState(null,"",location.href+"&chapter="+n)};
   const props={data,action,read};
   const timer=data.activeSession;
   const target=Number(data.entries.find(e=>e.kind==="session"&&e.key===timer?.id)?.payload.minutes??minutes)*60;
@@ -98,10 +98,10 @@ function ExamPage({id,options}:{id:string;options:React.ReactNode}) {
  {search&&<section className="pane33"><input autoFocus placeholder="Cerca nelle lezioni…" value={query} onChange={e=>type(e.target.value)}/>{allLessons.filter(l=>(l.title+l.content+JSON.stringify(bookOf(data,l.id))).toLowerCase().includes(query.toLowerCase())).map(l=><button key={l.id} onClick={()=>{find(false);read(l.id)}}>{l.title}</button>)}<button onClick={()=>find(false)}>Chiudi</button></section>}
  {timer&&<div className="line33 timer33"><b>{clock(elapsed)} / {clock(target)}</b>{elapsed>=target&&"Obiettivo raggiunto"}{timer.status==="PAUSED"&&<span>{breakLeft?"Pausa · "+clock(breakLeft):"Pausa libera"}</span>}<button disabled={busy} onClick={toggleTimer}>{timer.status==="ACTIVE"?"Pausa":"Riprendi"}</button><button disabled={busy} onClick={completeTimer}>Termina</button></div>}
  <div className="enter33" key={active}>
- <Adaptive id={id} view={active}>
+ <Adaptive id={id} view={active} data={data} reload={load}>
  {active==="Home"&&<><PremiumHomeView data={data} lesson={nextLesson} elapsed={elapsed} timerState={timer?.status} timerAction={toggleTimer} onOpen={select}/><div className="grid33"><section className="pane33"><h2>Sessioni recenti</h2>{data.sessions.length===0&&<p>Avvia il timer per registrare lo studio.</p>}{data.sessions.slice(0,4).map(s=><p key={s.id}>{new Date(s.startedAt).toLocaleString("it-IT")} · {clock(timer?.id===s.id?elapsed:s.seconds)} · {s.status}</p>)}</section><section className="pane33"><h2>Scadenze</h2>{data.exam.examDate&&<p>Esame · {data.exam.examDate.slice(0,10)}</p>}{data.plan.filter(p=>p.status!=="DONE").slice(0,5).map(p=><button key={p.id} onClick={()=>select("Plan")}>{p.date.slice(0,10)} · {p.title}</button>)}{!data.exam.examDate&&!data.plan.some(p=>p.status!=="DONE")&&<p>Nessuna scadenza impostata.</p>}</section></div></>}
- {active==="Study Reader"&&(selectedLesson?<Lab key={selectedLesson.id+":"+chapter} initial={chapter} lesson={selectedLesson} action={action} data={data} choose={read}/>:<p>Non ci sono lezioni per la materia scelta.</p>)}
- {active==="Roadmap"&&<Network {...props}/>}
+ {active==="Study Reader"&&(selectedLesson?<Lab key={selectedLesson.id+":"+chapter+":"+bookOf(data,selectedLesson.id)?.edition} initial={chapter} lesson={selectedLesson} action={action} data={data} choose={read}/>:<p>Non ci sono lezioni per la materia scelta.</p>)}
+ {active==="Roadmap"&&<Network {...props} initialLesson={selectedLesson?.id}/>}
  {active==="Progress"&&<Analytics data={data}/>}
  {active==="Exam Dashboard"&&<Manage {...props}/>}
  {(active==="Plan"||active==="Today")&&<Agenda {...props} today={active==="Today"}/>}
@@ -145,7 +145,6 @@ function PremiumHomeView({ data, lesson, elapsed, timerState, timerAction, onOpe
   </div>;
 }
 
-function Adaptive({id,view,children}:{id:string;view:View;children:React.ReactNode}){
- return ["Home","Today","Study Reader","Progress","Plan","Roadmap"].includes(view)?<Daily id={id} view={view}>{children}</Daily>:<>{children}</>
+function Adaptive({id,view,children,data,reload}:{id:string;view:View;children:React.ReactNode;data:ApiData;reload:()=>Promise<void>}){
+ return ["Home","Today","Study Reader","Progress","Plan","Roadmap"].includes(view)?<Daily id={id} view={view} data={data} reload={reload}>{children}</Daily>:<>{children}</>
 }
-
