@@ -13,6 +13,11 @@ const tools = [
 function unauthorized() { return NextResponse.json({ jsonrpc: "2.0", error: { code: -32001, message: "MCP authentication required." } }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } }); }
 function auth(request: Request) { const expected = process.env.MEDIGE_MCP_TOKEN; const actual = request.headers.get("authorization")?.replace(/^Bearer\s+/i, ""); return Boolean(expected && actual && actual === expected); }
 
+export async function GET(request: Request) {
+  if (!auth(request)) return unauthorized();
+  return NextResponse.json({ name: "medige", protocol: "MCP", endpoint: "/api/mcp", authenticated: true });
+}
+
 export async function POST(request: Request) {
   if (!auth(request)) return unauthorized();
   const body = await request.json() as { id?: number; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } };
