@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ensureGeneticsSeed } from "@/lib/seed";
+
 
 export const runtime = "nodejs";
 
 const tools = [
-  { name: "medige_list_documents", description: "List synchronized MEDIGE source documents and processing status.", inputSchema: { type: "object", properties: {} } },
-  { name: "medige_get_document", description: "Get a synchronized document's metadata and authenticated reader URL.", inputSchema: { type: "object", properties: { documentId: { type: "string" } }, required: ["documentId"] } },
-  { name: "medige_create_lesson", description: "Create one structured lesson in an existing MEDIGE unit.", inputSchema: { type: "object", properties: { unitSlug: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, content: { type: "string" }, durationMinutes: { type: "number" } }, required: ["unitSlug", "title", "summary", "content"] } },
+  { name: "medige_list_documents", description: "List synchronized MEDIGE source documents and processing status.", inputSchema: { type: "object", properties: { examId: {type:"string"},} } },
+  { name: "medige_get_document", description: "Get a synchronized document's metadata and authenticated reader URL.", inputSchema: { type: "object", properties: { examId: {type:"string"}, documentId: { type: "string" } }, required: ["examId", "documentId"] } },
+  { name: "medige_create_lesson", description: "Create one structured lesson in an existing MEDIGE unit.", inputSchema: { type: "object", properties: { examId: {type:"string"}, unitSlug: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, content: { type: "string" }, durationMinutes: { type: "number" } }, required: ["examId", "unitSlug", "title", "summary", "content"] } },
 ];
 
 function unauthorized() { return NextResponse.json({ jsonrpc: "2.0", error: { code: -32001, message: "MCP authentication required." } }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } }); }
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     if (body.method !== "tools/call") return NextResponse.json({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "Method not found." } }, { status: 404 });
     const name = body.params?.name;
     const args = body.params?.arguments || {};
-    const examId = await ensureGeneticsSeed();
+    const examId=args.examId; if(typeof examId!=="string" || !examId) return NextResponse.json({error:"examId required"},{status:400});
     if (name === "medige_list_documents") {
       const documents = await prisma.sourceDocument.findMany({ where: { examId }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, fileName: true, status: true, syncStatus: true, sha256: true, fileSize: true, pageCount: true, fileModifiedAt: true } });
       return NextResponse.json({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify(documents) }] } });
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (name === "medige_get_document" && typeof args.documentId === "string") {
       const document = await prisma.sourceDocument.findFirst({ where: { id: args.documentId, examId }, select: { id: true, title: true, fileName: true, status: true, syncStatus: true, sha256: true, fileSize: true, pageCount: true, storageKey: true } });
       if (!document) return NextResponse.json({ jsonrpc: "2.0", id: body.id, error: { code: -32004, message: "Document not found." } }, { status: 404 });
-      return NextResponse.json({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify({ ...document, readerUrl: `/api/documents/${document.id}/content` }) }] } });
+      return NextResponse.json({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify({ ...document, readerUrl: `/api/documents/${document.id}/content?examId=${encodeURIComponent(examId)}` }) }] } });
     }
     if (name === "medige_create_lesson" && typeof args.unitSlug === "string" && typeof args.title === "string" && typeof args.summary === "string" && typeof args.content === "string") {
       const unit = await prisma.studyUnit.findFirst({ where: { examId, slug: args.unitSlug } });

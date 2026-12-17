@@ -1,5 +1,7 @@
+import {authorized,canWrite,denied} from "@/lib/access";
+import {NextRequest} from "next/server";
 import { NextResponse } from "next/server";
-import { ensureGeneticsSeed } from "@/lib/seed";
+
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -43,43 +45,46 @@ function accumulatedSeconds(session: { seconds: number; status: string; lastResu
   return session.seconds + (session.status === "ACTIVE" && session.lastResumedAt ? Math.max(0, Math.floor((Date.now() - session.lastResumedAt.getTime()) / 1000)) : 0);
 }
 
-export async function GET() {
-  try { return await responseFor(await ensureGeneticsSeed()); }
+export async function GET(req:NextRequest) {
+  if(!authorized(req)) return denied();
+  try {
+    const id=req.nextUrl.searchParams.get("examId");
+    if(!id) return NextResponse.json({exams:await prisma.exam.findMany({select:{id:true,title:true},orderBy:{title:"asc"}})});
+    return await responseFor(id);
+  }
   catch (error) { console.error("MEDIGE API GET failed", error); return NextResponse.json({ error: "Database non configurato o non raggiungibile." }, { status: 503 }); }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  if(!canWrite(request)) return denied();
   try {
-    const examId = await ensureGeneticsSeed();
+    const examId=request.nextUrl.searchParams.get("examId");
+    if(!examId || !request.headers.get("content-type")?.startsWith("application/json")) return denied();
   const body = await request.json() as { type?: string; lessonId?: string; reviewId?: string; planItemId?: string; sessionId?: string; rating?: number; title?: string; noteBody?: string; sourcePage?: number; conceptId?: string; slug?: string; fileName?: string; localPath?: string; fileSize?: number; fileModifiedAt?: string; sha256?: string; storageKey?: string; storageProvider?: string };
+    if(body.lessonId!=null && (typeof body.lessonId!=="string" || !await prisma.lesson.findFirst({where:{id:body.lessonId,unit:{examId}}}))) return denied();
+    if(body.conceptId!=null && (typeof body.conceptId!=="string" || !await prisma.concept.findFirst({where:{id:body.conceptId,examId}}))) return denied();
     const now = new Date();
     if (body.type === "lesson.complete" && body.lessonId) {
-      await prisma.lesson.update({ where: { id: body.lessonId }, data: { completed: true, lastViewedAt: now } });
+      await prisma.lesson.update({ where: { id: body.lessonId, unit:{examId} }, data: { completed: true, lastViewedAt: now } });
       const openReview = await prisma.review.findFirst({ where: { examId, lessonId: body.lessonId, completedAt: null } });
       if (!openReview) { const dueDate = new Date(now); dueDate.setDate(dueDate.getDate() + 3); await prisma.review.create({ data: { examId, lessonId: body.lessonId, dueDate } }); }
     } else if (body.type === "plan.complete" && body.planItemId) {
-      await prisma.planItem.update({ where: { id: body.planItemId }, data: { status: "DONE" } });
+      await prisma.planItem.update({ where: { id: body.planItemId, examId }, data: { status: "DONE" } });
     } else if (body.type === "review.complete" && body.reviewId) {
-      await prisma.review.update({ where: { id: body.reviewId }, data: { rating: Math.max(1, Math.min(5, Math.round(body.rating ?? 4))), completedAt: now } });
+      await prisma.review.update({ where: { id: body.reviewId, examId }, data: { rating: Math.max(1, Math.min(5, Math.round(body.rating ?? 4))), completedAt: now } });
     } else if (body.type === "note.create" && body.title?.trim() && body.noteBody?.trim()) {
       await prisma.personalNote.create({ data: { examId, lessonId: body.lessonId, conceptId: body.conceptId, title: body.title.trim(), body: body.noteBody.trim(), sourcePage: body.sourcePage ? Math.max(1, Math.round(body.sourcePage)) : undefined } });
-    } else if (body.type === "document.register" && body.slug && body.fileName && body.sha256) {
-      await prisma.sourceDocument.upsert({
-        where: { slug: body.slug },
-        update: { title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, storageKey: body.storageKey, storageProvider: body.storageProvider, syncStatus: body.storageKey ? "SYNCED" : "DETECTED", status: body.storageKey ? "READY_FOR_PROCESSING" : "DETECTED", examId },
-        create: { examId, slug: body.slug, title: body.fileName, fileName: body.fileName, localPath: body.localPath, fileSize: body.fileSize, fileModifiedAt: body.fileModifiedAt ? new Date(body.fileModifiedAt) : undefined, sha256: body.sha256, storageKey: body.storageKey, storageProvider: body.storageProvider, syncStatus: body.storageKey ? "SYNCED" : "DETECTED", status: body.storageKey ? "READY_FOR_PROCESSING" : "DETECTED", sourceType: "PDF" },
-      });
     } else if (body.type === "session.start") {
       const current = await prisma.studySession.findFirst({ where: { examId, status: { in: ["ACTIVE", "PAUSED"] } }, orderBy: { startedAt: "desc" } });
       if (!current) await prisma.studySession.create({ data: { examId, startedAt: now, lastResumedAt: now, status: "ACTIVE" } });
     } else if (body.type === "session.pause" && body.sessionId) {
-      const session = await prisma.studySession.findUniqueOrThrow({ where: { id: body.sessionId } });
-      await prisma.studySession.update({ where: { id: session.id }, data: { seconds: accumulatedSeconds(session), status: "PAUSED", pausedAt: now, lastResumedAt: null } });
+      const session = await prisma.studySession.findUniqueOrThrow({ where: { id: body.sessionId, examId } });
+      await prisma.studySession.update({ where: { id: session.id, examId }, data: { seconds: accumulatedSeconds(session), status: "PAUSED", pausedAt: now, lastResumedAt: null } });
     } else if (body.type === "session.resume" && body.sessionId) {
-      await prisma.studySession.update({ where: { id: body.sessionId }, data: { status: "ACTIVE", lastResumedAt: now, pausedAt: null } });
+      await prisma.studySession.update({ where: { id: body.sessionId, examId }, data: { status: "ACTIVE", lastResumedAt: now, pausedAt: null } });
     } else if (body.type === "session.complete" && body.sessionId) {
-      const session = await prisma.studySession.findUniqueOrThrow({ where: { id: body.sessionId } });
-      await prisma.studySession.update({ where: { id: session.id }, data: { seconds: accumulatedSeconds(session), status: "COMPLETED", endedAt: now, lastResumedAt: null, pausedAt: null } });
+      const session = await prisma.studySession.findUniqueOrThrow({ where: { id: body.sessionId, examId } });
+      await prisma.studySession.update({ where: { id: session.id, examId }, data: { seconds: accumulatedSeconds(session), status: "COMPLETED", endedAt: now, lastResumedAt: null, pausedAt: null } });
     } else if (body.type === "session.create") {
       await prisma.studySession.create({ data: { examId, startedAt: now, endedAt: now, seconds: 0, status: "COMPLETED" } });
     } else return NextResponse.json({ error: "Azione non riconosciuta." }, { status: 400 });
