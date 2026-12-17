@@ -44,7 +44,7 @@ function ExamPage({id,options}:{id:string;options:React.ReactNode}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dark,setDark]=useState(false),[search,find]=useState(false),[query,type]=useState(""),[chapter,open]=useState(-1),[busy,lock]=useState(false);
  const [minutes,limit]=useState(25),[now,tick]=useState(Date.now());
- useEffect(()=>{setDark(localStorage.theme33==="dark");limit(Number(localStorage.pomo33)||25);const url=new URLSearchParams(location.search);const tab=url.get("view")??sessionStorage.getItem("tab/"+id);if(nav.some(n=>n.label===tab)||tab==="Settings")setActive(tab as View);setSelectedLessonId(localStorage.getItem("lesson/"+id)??undefined)},[id]);
+ useEffect(()=>{setDark(localStorage.theme33==="dark");limit(Number(localStorage.pomo33)||25);const url=new URLSearchParams(location.search);const tab=sessionStorage.getItem("tab/"+id)??url.get("view");if(nav.some(n=>n.label===tab)||tab==="Settings")setActive(tab as View);setSelectedLessonId(localStorage.getItem("lesson/"+id)??undefined)},[id]);
   const [data, setData] = useState<ApiData | null>(null);
  useEffect(()=>{if(data?.activeSession?.status!=="PAUSED")return;const t=setInterval(()=>tick(Date.now()),1000);return()=>clearInterval(t)},[data?.activeSession?.status]);
   const [error, setError] = useState("");
@@ -60,16 +60,16 @@ function ExamPage({id,options}:{id:string;options:React.ReactNode}) {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Errore di caricamento"); }
   };
   useEffect(() => { void load(); }, []);
-  useEffect(() => { if (!data?.activeSession || data.activeSession.status !== "ACTIVE") return; const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000); return () => window.clearInterval(timer); }, [data?.activeSession]);
+  useEffect(() => { if (!data?.activeSession || data.activeSession.status !== "ACTIVE") return; const base=data.activeSession.elapsedSeconds,anchor=Date.now();const timer = window.setInterval(() => setElapsed(base+Math.floor((Date.now()-anchor)/1000)), 1000); return () => window.clearInterval(timer); }, [data?.activeSession]);
   const allLessons = useMemo(() => data?.units.flatMap((unit) => unit.lessons) ?? [], [data]);
   const pool=subject?data?.units.find(u=>u.id===subject)?.lessons??[]:allLessons;
   const nextLesson = pool.find((lesson) => !lesson.completed) ?? pool[0];
   const selectedLesson = allLessons.find((lesson) => lesson.id === selectedLessonId) ?? nextLesson;
-  const select = (view: View, lessonId?: string) => { if (lessonId) {setSelectedLessonId(lessonId);setSubject(data?.units.find(u=>u.lessons.some(l=>l.id===lessonId))?.id??"");} open(-1);sessionStorage.setItem("tab/"+id,view);if(lessonId)localStorage.setItem("lesson/"+id,lessonId);setActive(view); setMenuOpen(false); };
+  const select = (view: View, lessonId?: string) => { if (lessonId) {setSelectedLessonId(lessonId);setSubject(data?.units.find(u=>u.lessons.some(l=>l.id===lessonId))?.id??"");} open(-1);sessionStorage.setItem("tab/"+id,view);if(lessonId)localStorage.setItem("lesson/"+id,lessonId);setActive(view); setMenuOpen(false);window.scrollTo(0,0); };
   const action = async (payload: Record<string, unknown>) => {
     if(busy)return false;lock(true);setError("");try{
     const response = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-    if (response.ok) { const next = await response.json() as ApiData; setData(next); setElapsed(next.activeSession?.elapsedSeconds ?? 0);return true; }
+    if (response.ok) { const next = await response.json() as ApiData; setData(next); setElapsed(next.activeSession?.elapsedSeconds ?? 0);if(payload.type==="exam.edit")location.reload();return true; }
     throw Error();
     }catch{setError("Salvataggio non confermato. Ricarica per verificare la sessione.");return false}finally{lock(false)}
   };

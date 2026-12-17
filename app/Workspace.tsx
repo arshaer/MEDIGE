@@ -36,6 +36,9 @@ export default function Workspace({children}:{children:(id:string,options:React.
    if(pdf.size>200*1024*1024)throw Error("Limite di 200 MB");
    if(pdf.size>4200000){
     const {sha256,slug}=JSON.parse(String(data.get("manifest")));
+    if(new TextDecoder().decode(await pdf.slice(0,5).arrayBuffer())!=="%PDF-")throw Error("PDF non valido");
+    const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await pdf.arrayBuffer())),n=>n.toString(16).padStart(2,"0")).join("");
+    if(sha256!==actual)throw Error("Hash non corrispondente");
     const clientPayload=JSON.stringify({slug,sha256});
     const init=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"prepare",payload:{clientPayload}})});
     if(!init.ok)throw Error("Preparazione non riuscita");
@@ -54,7 +57,7 @@ export default function Workspace({children}:{children:(id:string,options:React.
    await refresh();
  }
  const exit=<button className="quiet-link" onClick={async()=>{await fetch("/api/access",{method:"DELETE"});location.assign("/")}}>Esci</button>;
- const select=<select aria-label="Esame" style={{width:"100%",color:"inherit",background:"transparent",font:"inherit"}} value={id} onChange={e=>location.assign(e.target.value?"/?examId="+encodeURIComponent(e.target.value):"/")}><option value="">Tutti gli esami</option>{list.filter(e=>!e.archived).map(e=><option key={e.id} value={e.id}>{e.title}</option>)}</select>;
+ const select=<select aria-label="Esame" style={{width:"100%",color:"inherit",background:"transparent",font:"inherit"}} value={id} onChange={e=>location.assign(e.target.value?"/?examId="+encodeURIComponent(e.target.value):"/")}><option value="">Tutti gli esami</option>{list.filter(e=>!e.archived||e.id===id).map(e=><option key={e.id} value={e.id}>{e.title}</option>)}</select>;
  if(id && !locked) return children(id,<div style={{width:"100%",minWidth:0}}>{select}{exit}</div>);
  return <main style={{maxWidth:650,margin:"10vh auto",padding:32,display:"grid",gap:22,overflowWrap:"anywhere"}}>
  <span className="eyebrow">MEDIGE · STUDIO PERSONALE</span>
@@ -64,7 +67,7 @@ export default function Workspace({children}:{children:(id:string,options:React.
  <form className="line33" onSubmit={async e=>{e.preventDefault();const title=new FormData(e.currentTarget).get("title");const res=await fetch("/api/medige",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"exam.create",title})});if(res.ok)location.assign("/?examId="+(await res.json()).id);else setMessage("Creazione non riuscita");}}>
  <input name="title" placeholder="Nome del nuovo esame" required/><button>Crea esame</button></form>
  {list.filter(e=>e.archived).map(e=><a key={e.id} href={"/?examId="+encodeURIComponent(e.id)}>Archivio · {e.title}</a>)}
- <details><summary>Importa materiale</summary><form style={{display:"grid",gap:16,paddingTop:20}} onSubmit={e=>{e.preventDefault();ingest(e.currentTarget).catch(err=>setMessage(err.message+" · Riprova con gli stessi file."));}}>
+ <details><summary>Importa materiale</summary><form style={{display:"grid",gap:16,paddingTop:20}} onSubmit={e=>{e.preventDefault();ingest(e.currentTarget).catch(err=>setMessage((["Hash non corrispondente","Limite di 200 MB","PDF non valido","Preparazione non riuscita"].includes(err.message)?err.message:"Importazione interrotta")+" · Controlla i file e riprova."));}}>
  <label>PDF originale · fino a 200 MB <input required type="file" accept=".pdf" name="pdf"/></label>
  <label>Lezione JSON <input required type="file" accept=".json" name="manifest"/></label>
  <button className="primary-button">Verifica e registra</button></form></details>{exit}</>}

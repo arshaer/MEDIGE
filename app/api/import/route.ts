@@ -1,3 +1,4 @@
+import {validateBook} from "@/lib/mastery";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
 import { get, put } from "@vercel/blob";
@@ -7,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 export const maxDuration=300;
 const hash=(bytes:ArrayBuffer)=>createHash("sha256").update(Buffer.from(bytes)).digest("hex");
 type Ref={pageStart:number;pageEnd:number;label:string};
-type Manifest={exam:string;slug:string;subject:string;title:string;summary:string;content:string;sha256:string;pages:number;refs:Ref[]};
+type Manifest={mastery?:unknown;exam:string;slug:string;subject:string;title:string;summary:string;content:string;sha256:string;pages:number;refs:Ref[]};
 const invalid=()=>NextResponse.json({error:"File o metadati non validi"},{status:400});
 
 export async function POST(req:NextRequest){
@@ -25,6 +26,10 @@ export async function POST(req:NextRequest){
     !/^[a-z0-9-]{1,80}$/.test(m.slug) || !Number.isInteger(m.pages)||m.pages<1 ||
     !Array.isArray(m.refs)||!m.refs.length||!m.refs.every(r=>r && typeof r.label==="string" && Number.isInteger(r.pageStart)&&Number.isInteger(r.pageEnd)&&r.pageStart>=1&&r.pageEnd<=m.pages&&r.pageStart<=r.pageEnd)) return invalid();
 
+  if(m.mastery!==undefined){
+    const book=validateBook(m.mastery);
+    if(!book||book.chapters.some(c=>c[1].some(p=>p>m.pages))||book.visuals.some(v=>v[2]<1||v[2]>m.pages))return invalid();
+  }
   // Deterministic identity lets a retry recover a verified object after an ambiguous commit.
   const existing=await prisma.exam.findUnique({where:{slug:m.slug},select:{id:true,title:true}});
   if(existing && existing.title!==m.exam) return invalid();
@@ -68,6 +73,7 @@ export async function POST(req:NextRequest){
       const lesson=await tx.lesson.create({data:{unitId:unit.id,title:m.title,slug,summary:m.summary,content:m.content,durationMinutes:15,order:await tx.lesson.count({where:{unitId:unit.id}})}});
       const doc=await tx.sourceDocument.create({data:{id:randomUUID(),examId,slug,title:file.name,fileName:file.name,fileSize:file.size,sha256,storageKey,storageProvider:provider,status:"READY",syncStatus:"SYNCED",pageCount:m.pages}});
       await tx.sourceReference.createMany({data:m.refs.map(({pageStart,pageEnd,label})=>({pageStart,pageEnd,label,documentId:doc.id,lessonId:lesson.id}))});
+      if(m.mastery)await tx.$executeRaw`INSERT INTO "StudyEntry" ("examId",kind,key,payload) VALUES (${examId},'mastery',${lesson.id},${JSON.stringify(m.mastery)}::jsonb)`;
       return {created:true,documentId:doc.id};
     });
     return NextResponse.json({...result,examId,sha256});
